@@ -1,7 +1,7 @@
 package com.example.projectakhir.data.remote
 
-data class RegisterRequest(val nama: String, val email: String, val password: String)
-data class VerifyOtpRequest(val email: String, val kode: String)
+// Permintaan aktivasi akun (login pertama)
+data class ActivateRequest(val nama: String, val email: String, val password: String)
 data class LoginRequest(val email: String, val password: String)
 
 data class UserDto(val id: Int, val nama: String, val email: String, val role: String)
