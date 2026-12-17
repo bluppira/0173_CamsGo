@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+// Keadaan layar auth: sedang memuat, pesan error, dan berhasil
 data class AuthUiState(
     val loading: Boolean = false,
     val error: String? = null,
@@ -24,6 +25,9 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(AuthUiState())
     val state: StateFlow<AuthUiState> = _state.asStateFlow()
 
+    private val domain = "@mail.umy.ac.id"
+
+    // Menjalankan permintaan ke server lalu memperbarui state
     private fun run(block: suspend () -> Result<String>) {
         viewModelScope.launch {
             _state.value = AuthUiState(loading = true)
@@ -35,28 +39,30 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun register(nama: String, email: String, password: String) {
-        if (nama.isBlank() || email.isBlank() || password.length < 6) {
-            _state.value = AuthUiState(error = "Isi semua kolom, password minimal 6 karakter")
-            return
-        }
-        run { repo.register(nama.trim(), email.trim(), password) }
-    }
-
-    fun verifyOtp(email: String, kode: String) {
-        if (kode.length != 6) {
-            _state.value = AuthUiState(error = "Kode OTP harus 6 digit")
-            return
-        }
-        run { repo.verifyOtp(email, kode.trim()) }
-    }
-
     fun login(email: String, password: String) {
         if (email.isBlank() || password.isBlank()) {
             _state.value = AuthUiState(error = "Email dan password wajib diisi")
             return
         }
         run { repo.login(email.trim(), password) }
+    }
+
+    // Aktivasi akun saat login pertama, dengan validasi sebelum dikirim
+    fun activate(nama: String, email: String, password: String) {
+        when {
+            nama.isBlank() || email.isBlank() || password.isBlank() ->
+                _state.value = AuthUiState(error = "Isi semua kolom")
+            !email.trim().lowercase().endsWith(domain) ->
+                _state.value = AuthUiState(error = "Gunakan email kampus ($domain)")
+            password.length < 6 ->
+                _state.value = AuthUiState(error = "Password minimal 6 karakter")
+            else -> run { repo.activate(nama.trim(), email.trim(), password) }
+        }
+    }
+
+    // Menghapus pesan error (dipakai saat pindah tab)
+    fun clearError() {
+        _state.value = AuthUiState()
     }
 
     fun logout(onDone: () -> Unit) {
