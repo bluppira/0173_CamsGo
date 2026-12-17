@@ -5,11 +5,9 @@ import retrofit2.http.Body
 import retrofit2.http.POST
 
 interface ApiService {
-    @POST("auth/register")
-    suspend fun register(@Body body: RegisterRequest): Response<MessageResponse>
-
-    @POST("auth/verify-otp")
-    suspend fun verifyOtp(@Body body: VerifyOtpRequest): Response<MessageResponse>
+    // Aktivasi akun: langsung mengembalikan token seperti login
+    @POST("auth/activate")
+    suspend fun activate(@Body body: ActivateRequest): Response<LoginResponse>
 
     @POST("auth/login")
     suspend fun login(@Body body: LoginRequest): Response<LoginResponse>
