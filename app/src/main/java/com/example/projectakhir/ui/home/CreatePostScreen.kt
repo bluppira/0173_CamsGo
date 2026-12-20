@@ -1,3 +1,10 @@
+/*
+ * File    : CreatePostScreen.kt
+ * Package : com.example.projectakhir.ui.home
+ * Fungsi  : Tampilan untuk menulis post baru.
+ * Isi     : Kolom isi post dengan penghitung kata (maks. 500 kata),
+ *           pesan error jika kosong atau melebihi batas, dan tombol Posting.
+ */
 package com.example.projectakhir.ui.home
 
 import androidx.compose.foundation.layout.*

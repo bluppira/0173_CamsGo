@@ -1,3 +1,11 @@
+/*
+ * File    : LoginScreen.kt
+ * Package : com.example.projectakhir.ui.auth
+ * Fungsi  : Tampilan login dan aktivasi akun (login pertama).
+ * Isi     : Dua tab (Masuk dan Aktivasi Akun), kolom email, password,
+ *           konfirmasi password, pesan error langsung di bawah kolom,
+ *           dan tombol aksi. State diambil dari AuthViewModel.
+ */
 package com.example.projectakhir.ui.auth
 
 import androidx.compose.foundation.layout.*

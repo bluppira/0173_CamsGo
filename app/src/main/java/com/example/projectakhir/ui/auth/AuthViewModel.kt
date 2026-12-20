@@ -1,3 +1,12 @@
+/*
+ * File    : AuthViewModel.kt
+ * Package : com.example.projectakhir.ui.auth
+ * Fungsi  : Menyimpan dan mengelola state layar login/aktivasi (MVVM),
+ *           terpisah dari tampilan.
+ * Isi     : AuthUiState (loading, error, success);
+ *           login(), activate() -> validasi dengan Validators lalu memanggil
+ *           AuthRepository; clearError(); logout().
+ */
 package com.example.projectakhir.ui.auth
 
 import android.app.Application
