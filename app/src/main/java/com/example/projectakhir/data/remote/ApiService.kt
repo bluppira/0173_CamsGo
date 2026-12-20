@@ -1,3 +1,9 @@
+/*
+ * File    : ApiService.kt
+ * Package : com.example.projectakhir.data.remote
+ * Fungsi  : Daftar endpoint REST API yang dipanggil aplikasi (Retrofit).
+ * Isi     : activate(), login(), logout().
+ */
 package com.example.projectakhir.data.remote
 
 import retrofit2.Response
@@ -11,4 +17,8 @@ interface ApiService {
 
     @POST("auth/login")
     suspend fun login(@Body body: LoginRequest): Response<LoginResponse>
+
+    // Logout: mencabut refresh token di server
+    @POST("auth/logout")
+    suspend fun logout(@Body body: RefreshRequest): Response<MessageResponse>
 }
