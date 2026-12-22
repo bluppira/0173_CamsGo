@@ -1,13 +1,13 @@
 /*
  * File    : PostViewModel.kt
  * Package : com.example.projectakhir.ui.home
- * Fungsi  : Mengelola state fitur Post (MVVM): feed, pencarian, post milik
- *           sendiri, detail, form buat/ubah post, like, dan hapus.
- * Isi     : PostUi       -> bentuk data post untuk tampilan
- *           PostUiState  -> state layar (daftar post, loading, error, data
- *                           pengguna yang login, detail, status form)
- *           loadFeed(), refresh(), loadDetail(), toggleLike(), delete(),
- *           save() (buat atau ubah), resetForm()
+ * Fungsi  : Mengelola state fitur Post dan Komentar (MVVM).
+ * Isi     : PostUi, CommentUi -> bentuk data untuk tampilan
+ *           PostUiState       -> state layar (post, komentar, pengguna, form)
+ *           Post     : loadFeed() (membatalkan permintaan lama), refresh(),
+ *                      loadDetail(), toggleLike(), delete(), save(), resetForm()
+ *           Komentar : loadComments(), sendComment() (tambah/ubah),
+ *                      deleteComment(), clearCommentError()
  */
 package com.example.projectakhir.ui.home
 
@@ -16,11 +16,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.projectakhir.data.local.TokenStore
 import com.example.projectakhir.data.remote.ApiClient
+import com.example.projectakhir.data.remote.CommentDto
 import com.example.projectakhir.data.remote.MeDto
 import com.example.projectakhir.data.remote.PostDto
 import com.example.projectakhir.data.repository.PostRepository
 import com.example.projectakhir.util.TimeFormat
 import com.example.projectakhir.util.Validators
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,15 +34,27 @@ data class PostUi(
     val id: Int,
     val userId: Int,
     val author: String,
-    val nickname: String,      // nama panggilan, ditampilkan sebagai @nickname
+    val nickname: String,
     val role: String,          // "Mahasiswa", "Dosen", atau "Admin"
-    val time: String,          // contoh "5 menit lalu"
+    val time: String,
     val content: String,
     val hashtags: List<String>,
     val likes: Int,
     val comments: Int,
     val liked: Boolean,
-    val edited: Boolean        // true jika post pernah diubah
+    val edited: Boolean
+)
+
+// ----- Data komentar untuk tampilan -----
+data class CommentUi(
+    val id: Int,
+    val userId: Int,
+    val author: String,
+    val nickname: String,
+    val role: String,
+    val time: String,
+    val content: String,
+    val edited: Boolean
 )
 
 fun roleLabel(role: String) = when (role) {
@@ -49,7 +63,6 @@ fun roleLabel(role: String) = when (role) {
     else -> "Mahasiswa"
 }
 
-// Mengubah data dari server menjadi data tampilan
 private fun PostDto.toUi() = PostUi(
     id = id,
     userId = userId,
@@ -65,16 +78,30 @@ private fun PostDto.toUi() = PostUi(
     edited = updatedAt != createdAt
 )
 
+private fun CommentDto.toUi() = CommentUi(
+    id = id,
+    userId = userId,
+    author = author,
+    nickname = nickname.orEmpty(),
+    role = roleLabel(role),
+    time = TimeFormat.relative(createdAt),
+    content = content,
+    edited = updatedAt != createdAt
+)
+
 // ----- State layar -----
 data class PostUiState(
     val posts: List<PostUi> = emptyList(),
     val loading: Boolean = false,
     val error: String? = null,
-    val me: MeDto? = null,         // data pengguna yang login (profil, tombol ubah/hapus)
-    val detail: PostUi? = null,    // post yang sedang dibuka
-    val saving: Boolean = false,   // form sedang menyimpan
+    val me: MeDto? = null,
+    val detail: PostUi? = null,
+    val saving: Boolean = false,
     val formError: String? = null,
-    val saved: Boolean = false     // form berhasil disimpan
+    val saved: Boolean = false,
+    val comments: List<CommentUi> = emptyList(),   // komentar pada post yang dibuka
+    val sendingComment: Boolean = false,
+    val commentError: String? = null
 ) {
     val meId: Int? get() = me?.id
     val isAdmin: Boolean get() = me?.role == "ADMIN"
@@ -89,23 +116,27 @@ class PostViewModel(app: Application) : AndroidViewModel(app) {
 
     private var lastQuery: String? = null
     private var lastMine = false
+    private var loadJob: Job? = null
 
     init {
         loadMe()
     }
 
-    // Ambil data pengguna yang sedang login
+    // ===================== PENGGUNA =====================
     fun loadMe() {
         viewModelScope.launch {
             repo.me().onSuccess { me -> _state.update { it.copy(me = me) } }
         }
     }
 
-    // READ + SEARCH: query null = semua post; mine = true = post milik sendiri
+    // ===================== POST =====================
+
+    // READ + SEARCH; permintaan sebelumnya dibatalkan agar hasil lama tidak menimpa hasil baru
     fun loadFeed(query: String? = null, mine: Boolean = false) {
         lastQuery = query
         lastMine = mine
-        viewModelScope.launch {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null) }
             repo.list(query, mine).fold(
                 onSuccess = { list -> _state.update { it.copy(loading = false, posts = list.map { p -> p.toUi() }) } },
@@ -116,7 +147,6 @@ class PostViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refresh() = loadFeed(lastQuery, lastMine)
 
-    // READ satu post (detail dan form ubah)
     fun loadDetail(id: Int) {
         viewModelScope.launch {
             repo.detail(id).fold(
@@ -126,7 +156,6 @@ class PostViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // Suka / batal suka, lalu perbarui post di daftar dan detail
     fun toggleLike(id: Int) {
         viewModelScope.launch {
             repo.toggleLike(id).fold(
@@ -144,7 +173,6 @@ class PostViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // DELETE: hapus dari server lalu dari daftar
     fun delete(id: Int, onDone: () -> Unit = {}) {
         viewModelScope.launch {
             repo.delete(id).fold(
@@ -177,5 +205,63 @@ class PostViewModel(app: Application) : AndroidViewModel(app) {
 
     fun resetForm() {
         _state.update { it.copy(saving = false, formError = null, saved = false) }
+    }
+
+    // ===================== KOMENTAR =====================
+
+    // READ + SEARCH komentar pada satu post
+    fun loadComments(postId: Int, query: String? = null) {
+        viewModelScope.launch {
+            repo.comments(postId, query).fold(
+                onSuccess = { list -> _state.update { it.copy(comments = list.map { c -> c.toUi() }) } },
+                onFailure = { e -> _state.update { it.copy(commentError = e.message) } }
+            )
+        }
+    }
+
+    // CREATE (editingId null) atau UPDATE (editingId ada)
+    fun sendComment(postId: Int, editingId: Int?, content: String, onDone: () -> Unit) {
+        val text = content.trim()
+        val err = when {
+            text.isEmpty() -> "Komentar tidak boleh kosong"
+            Validators.wordCount(text) > Validators.MAX_POST_WORDS ->
+                "Komentar maksimal ${Validators.MAX_POST_WORDS} kata"
+            else -> null
+        }
+        if (err != null) {
+            _state.update { it.copy(commentError = err) }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(sendingComment = true, commentError = null) }
+            val result = if (editingId == null) repo.addComment(postId, text)
+            else repo.updateComment(editingId, text)
+            result.fold(
+                onSuccess = {
+                    _state.update { it.copy(sendingComment = false) }
+                    loadComments(postId)
+                    loadDetail(postId) // perbarui jumlah komentar pada post
+                    onDone()
+                },
+                onFailure = { e -> _state.update { it.copy(sendingComment = false, commentError = e.message) } }
+            )
+        }
+    }
+
+    // DELETE komentar (pemilik atau admin)
+    fun deleteComment(postId: Int, id: Int) {
+        viewModelScope.launch {
+            repo.deleteComment(id).fold(
+                onSuccess = {
+                    _state.update { s -> s.copy(comments = s.comments.filterNot { it.id == id }) }
+                    loadDetail(postId)
+                },
+                onFailure = { e -> _state.update { it.copy(commentError = e.message) } }
+            )
+        }
+    }
+
+    fun clearCommentError() {
+        _state.update { it.copy(commentError = null) }
     }
 }

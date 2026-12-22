@@ -1,65 +1,143 @@
 /*
  * File    : PostDetailScreen.kt
  * Package : com.example.projectakhir.ui.home
- * Fungsi  : Tampilan detail satu post beserta komentarnya.
- * Isi     : Post diambil dari server (PostViewModel.loadDetail) dan bisa di-like.
- *           Daftar komentar dan kolom tulis komentar (sementara data contoh,
- *           disambungkan ke API pada fitur Komentar).
+ * Fungsi  : Detail satu post beserta komentarnya (CRUDS Komentar, REQ-POST-6).
+ * Isi     : Post dari server (bisa di-like), tombol cari komentar,
+ *           daftar komentar (CommentItem): ketuk foto/nama -> buka profil
+ *           penulis, tombol Balas (mengisi @nickname), menu Ubah (pemilik) /
+ *           Hapus (pemilik atau admin), dialog hapus, dan kolom tulis komentar
+ *           (mode tambah, balas, atau ubah).
  */
 package com.example.projectakhir.ui.home
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.delay
 
-// Data satu komentar (sementara data contoh)
-data class CommentUi(val id: Int, val author: String, val time: String, val content: String)
+// Pola sebutan nama, contoh @safira.dwi.ft24
+private val MENTION = Regex("@[a-z0-9]+(\\.[a-z0-9]+)*")
+
+// Mewarnai @nickname di dalam teks komentar
+private fun highlightMentions(text: String, color: Color): AnnotatedString = buildAnnotatedString {
+    var last = 0
+    MENTION.findAll(text).forEach { m ->
+        append(text.substring(last, m.range.first))
+        withStyle(SpanStyle(color = color, fontWeight = FontWeight.SemiBold)) { append(m.value) }
+        last = m.range.last + 1
+    }
+    append(text.substring(last))
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PostDetailScreen(
     postId: Int,
     onBack: () -> Unit,
+    onUserClick: (Int) -> Unit = {},      // buka profil penulis komentar
     vm: PostViewModel = viewModel()
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
-    LaunchedEffect(postId) { vm.loadDetail(postId) }
     val post = state.detail
 
-    // Komentar contoh (diganti data server pada fitur Komentar)
-    val comments = remember {
-        mutableStateListOf(
-            CommentUi(1, "Rina Aulia", "10 menit lalu", "Aku ada, nanti aku kirim ya."),
-            CommentUi(2, "Budi Santoso", "5 menit lalu", "Silakan dibagikan ke teman-teman.")
-        )
+    var input by remember { mutableStateOf(TextFieldValue("")) }
+    var editingId by remember { mutableStateOf<Int?>(null) }     // komentar yang sedang diubah
+    var replyTo by remember { mutableStateOf<String?>(null) }    // @nickname yang sedang dibalas
+    var deleteId by remember { mutableStateOf<Int?>(null) }      // komentar yang akan dihapus
+    var searching by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    val inputFocus = remember { FocusRequester() }
+    var focusTick by remember { mutableIntStateOf(0) }           // pemicu fokus ke kolom komentar
+
+    fun clearInput() {
+        input = TextFieldValue("")
+        editingId = null
+        replyTo = null
+        vm.clearCommentError()
     }
-    var input by remember { mutableStateOf("") }
+
+    // Muat post dan komentarnya
+    LaunchedEffect(postId) {
+        vm.loadDetail(postId)
+        vm.loadComments(postId)
+    }
+    // Cari komentar (jeda 400 ms setelah berhenti mengetik)
+    LaunchedEffect(query) {
+        delay(400)
+        vm.loadComments(postId, query.ifBlank { null })
+    }
+    // Pindahkan kursor ke kolom komentar saat Balas / Ubah ditekan
+    LaunchedEffect(focusTick) {
+        if (focusTick > 0) inputFocus.requestFocus()
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Post") },
+                title = {
+                    if (searching) {
+                        TextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            placeholder = { Text("Cari komentar...") },
+                            singleLine = true,
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else Text("Post")
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = {
+                        if (searching) query = ""
+                        searching = !searching
+                    }) {
+                        Icon(
+                            if (searching) Icons.Filled.Close else Icons.Filled.Search,
+                            if (searching) "Tutup cari" else "Cari komentar"
+                        )
                     }
                 }
             )
         }
     ) { pad ->
         // Saat post belum termuat: tampilkan loading atau pesan error
-        if (post == null) {
+        if (post == null || post.id != postId) {
             Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.Center) {
                 val err = state.error
                 if (err != null) Text(err, color = MaterialTheme.colorScheme.error)
@@ -68,7 +146,7 @@ fun PostDetailScreen(
             return@Scaffold
         }
 
-        Column(Modifier.padding(pad).imePadding()) {
+        Column(Modifier.padding(pad).fillMaxSize().imePadding()) {
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(12.dp),
@@ -77,43 +155,209 @@ fun PostDetailScreen(
                 item { PostCard(post = post, onClick = {}, onLike = { vm.toggleLike(post.id) }) }
                 item {
                     Text(
-                        "Komentar (${comments.size})",
+                        if (query.isBlank()) "Komentar (${state.comments.size})"
+                        else "Hasil cari \"$query\" (${state.comments.size})",
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(top = 8.dp)
+                        modifier = Modifier.padding(top = 8.dp, start = 4.dp)
                     )
                 }
-                items(comments, key = { it.id }) { c ->
-                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                        Text(c.author, fontWeight = FontWeight.SemiBold)
+                if (state.comments.isEmpty()) {
+                    item {
                         Text(
-                            c.time,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            if (query.isBlank()) "Belum ada komentar. Jadilah yang pertama!"
+                            else "Komentar tidak ditemukan",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(4.dp)
                         )
-                        Text(c.content)
-                        HorizontalDivider(Modifier.padding(top = 8.dp))
                     }
                 }
+                items(state.comments, key = { it.id }) { c ->
+                    CommentItem(
+                        comment = c,
+                        canEdit = c.userId == state.meId,
+                        canDelete = c.userId == state.meId || state.isAdmin,
+                        onOpenProfile = { onUserClick(c.userId) },
+                        onReply = {
+                            val tag = "@" + c.nickname.ifBlank { c.author.replace(" ", "").lowercase() } + " "
+                            editingId = null
+                            replyTo = tag.trim()
+                            input = TextFieldValue(tag, selection = TextRange(tag.length))
+                            focusTick++
+                        },
+                        onEdit = {
+                            replyTo = null
+                            editingId = c.id
+                            input = TextFieldValue(c.content, selection = TextRange(c.content.length))
+                            focusTick++
+                        },
+                        onDelete = { deleteId = c.id }
+                    )
+                }
             }
+
+            // Pesan error komentar
+            state.commentError?.let {
+                Text(
+                    it,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            }
+
+            // Penanda mode balas / ubah komentar
+            val modeText = when {
+                editingId != null -> "Mengubah komentar"
+                replyTo != null -> "Membalas $replyTo"
+                else -> null
+            }
+            if (modeText != null) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        modeText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { clearInput() }) { Text("Batal") }
+                }
+            }
+
+            HorizontalDivider()
 
             // Kolom tulis komentar
             Row(
                 Modifier.fillMaxWidth().padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                InitialAvatar(state.me?.nama ?: "?", size = 36)
+                Spacer(Modifier.width(8.dp))
                 OutlinedTextField(
                     value = input,
-                    onValueChange = { input = it },
+                    onValueChange = {
+                        input = it
+                        if (state.commentError != null) vm.clearCommentError()
+                    },
                     placeholder = { Text("Tulis komentar...") },
-                    modifier = Modifier.weight(1f)
+                    shape = RoundedCornerShape(24.dp),
+                    maxLines = 4,
+                    modifier = Modifier.weight(1f).focusRequester(inputFocus)
                 )
-                IconButton(onClick = {
-                    if (input.isNotBlank()) {
-                        comments.add(CommentUi(comments.size + 1, "Kamu", "Baru saja", input.trim()))
-                        input = ""
-                    }
-                }) { Icon(Icons.AutoMirrored.Filled.Send, "Kirim") }
+                IconButton(
+                    onClick = {
+                        vm.sendComment(post.id, editingId, input.text) {
+                            input = TextFieldValue("")
+                            editingId = null
+                            replyTo = null
+                        }
+                    },
+                    enabled = input.text.isNotBlank() && !state.sendingComment
+                ) {
+                    if (state.sendingComment) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    else Icon(
+                        if (editingId != null) Icons.Filled.Check else Icons.AutoMirrored.Filled.Send,
+                        if (editingId != null) "Simpan" else "Kirim",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
         }
     }
+
+    // Dialog konfirmasi hapus komentar
+    deleteId?.let { id ->
+        AlertDialog(
+            onDismissRequest = { deleteId = null },
+            title = { Text("Hapus komentar?") },
+            text = { Text("Komentar yang dihapus tidak bisa dikembalikan.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.deleteComment(postId, id)
+                    if (editingId == id) clearInput()
+                    deleteId = null
+                }) { Text("Hapus", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleteId = null }) { Text("Batal") } }
+        )
+    }
 }
+
+// ===== Satu baris komentar =====
+@Composable
+private fun CommentItem(
+    comment: CommentUi,
+    canEdit: Boolean,
+    canDelete: Boolean,
+    onOpenProfile: () -> Unit,
+    onReply: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val primary = MaterialTheme.colorScheme.primary
+
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp, start = 4.dp, end = 4.dp)) {
+        // Foto penulis: ketuk untuk membuka profilnya
+        Box(Modifier.clip(CircleShape).clickable { onOpenProfile() }) {
+            InitialAvatar(comment.author, size = 36)
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    comment.author,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable { onOpenProfile() }
+                )
+                Spacer(Modifier.width(6.dp))
+                RoleBadge(comment.role)
+            }
+            Text(
+                buildString {
+                    if (comment.nickname.isNotBlank()) append("@${comment.nickname} • ")
+                    append(comment.time)
+                    if (comment.edited) append(" • diubah")
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(highlightMentions(comment.content, primary))
+
+            // Tombol Balas
+            TextButton(
+                onClick = onReply,
+                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
+                modifier = Modifier.height(32.dp)
+            ) {
+                Text(
+                    "Balas",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        if (canEdit || canDelete) {
+            Box {
+                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Filled.MoreHoriz, "Menu komentar")
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    if (canEdit) DropdownMenuItem(
+                        text = { Text("Ubah") },
+                        onClick = { menuOpen = false; onEdit() }
+                    )
+                    if (canDelete) DropdownMenuItem(
+                        text = { Text("Hapus", color = MaterialTheme.colorScheme.error) },
+                        onClick = { menuOpen = false; onDelete() }
+                    )
+                }
+            }
+        }
+    }
+    HorizontalDivider(Modifier.padding(start = 50.dp))
+}
+// ===== AKHIR FILE =====
