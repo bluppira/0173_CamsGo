@@ -1,21 +1,20 @@
 /*
  * File    : Models.kt
  * Package : com.example.projectakhir.data.remote
- * Fungsi  : Data class untuk request dan response JSON dari REST API.
- * Isi     : ActivateRequest, LoginRequest, RefreshRequest (data yang dikirim);
- *           UserDto, LoginResponse, MessageResponse (data yang diterima).
- *           Gson otomatis mengubah JSON <-> objek Kotlin berdasarkan nama field.
+ * Fungsi  : Data class untuk request dan response JSON autentikasi dan pengguna.
+ * Isi     : ActivateRequest, LoginRequest, RefreshRequest (dikirim);
+ *           UserDto, LoginResponse, RefreshResponse, MeDto, MessageResponse (diterima).
  */
 package com.example.projectakhir.data.remote
 
-// Aktivasi akun: cukup email + password (REQ-AUTH-1)
+import com.google.gson.annotations.SerializedName
+
+// ----- Dikirim ke server -----
 data class ActivateRequest(val email: String, val password: String)
 data class LoginRequest(val email: String, val password: String)
-
-// Dipakai untuk logout dan (nanti) refresh token
 data class RefreshRequest(val refreshToken: String)
 
-// Data pengguna dari server
+// ----- Diterima dari server -----
 data class UserDto(
     val id: Int,
     val nama: String,
@@ -24,4 +23,17 @@ data class UserDto(
     val nickname: String? = null
 )
 data class LoginResponse(val accessToken: String, val refreshToken: String, val user: UserDto)
+data class RefreshResponse(val accessToken: String)
+
+// Data pengguna yang sedang login (GET /users/me)
+data class MeDto(
+    val id: Int,
+    val nama: String,
+    val email: String,
+    val role: String,
+    val nickname: String?,
+    val bio: String?,
+    @SerializedName("photo_url") val photoUrl: String?
+)
+
 data class MessageResponse(val message: String?, val error: String?)
