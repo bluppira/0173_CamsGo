@@ -19,8 +19,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.projectakhir.util.Validators
 
-// Satu layar dengan dua tab: Masuk (sudah punya akun) dan Aktivasi Akun (login pertama)
 @Composable
 fun LoginScreen(
     onLoginSuccess: () -> Unit,
@@ -28,14 +28,20 @@ fun LoginScreen(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     var tab by remember { mutableIntStateOf(0) } // 0 = Masuk, 1 = Aktivasi
-    var nama by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
 
     // Setelah berhasil, pindah ke layar utama
     LaunchedEffect(state.success) {
         if (state.success) onLoginSuccess()
     }
+
+    // Pesan error langsung (hanya tampil jika kolom sudah diisi)
+    val emailErr = if (email.isNotEmpty()) Validators.emailError(email) else null
+    val passErr = if (tab == 1 && password.isNotEmpty()) Validators.passwordError(password) else null
+    val confirmErr = if (tab == 1 && confirm.isNotEmpty() && confirm != password)
+        "Konfirmasi password tidak sama" else null
 
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
@@ -49,39 +55,59 @@ fun LoginScreen(
         )
         Spacer(Modifier.height(16.dp))
 
-        // Pilihan tab
         TabRow(selectedTabIndex = tab) {
             Tab(selected = tab == 0, onClick = { tab = 0; vm.clearError() }, text = { Text("Masuk") })
             Tab(selected = tab == 1, onClick = { tab = 1; vm.clearError() }, text = { Text("Aktivasi Akun") })
         }
         Spacer(Modifier.height(16.dp))
 
-        // Kolom nama hanya untuk aktivasi
-        if (tab == 1) {
-            OutlinedTextField(
-                value = nama, onValueChange = { nama = it },
-                label = { Text("Nama lengkap") }, singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(12.dp))
-        }
-
+        // Email kampus
         OutlinedTextField(
-            value = email, onValueChange = { email = it },
-            label = { Text("Email kampus") }, singleLine = true,
+            value = email,
+            onValueChange = { email = it.trim() },
+            label = { Text("Email kampus") },
+            placeholder = { Text("nama.nim@mail.umy.ac.id") },
+            isError = emailErr != null,
+            supportingText = { emailErr?.let { Text(it) } },
+            singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
             modifier = Modifier.fillMaxWidth()
         )
-        Spacer(Modifier.height(12.dp))
+
+        // Password
         OutlinedTextField(
-            value = password, onValueChange = { password = it },
-            label = { Text(if (tab == 1) "Buat password (min. 6 karakter)" else "Password") },
+            value = password,
+            onValueChange = { password = it },
+            label = { Text(if (tab == 1) "Buat password (huruf dan angka, min. 6)" else "Password") },
+            isError = passErr != null,
+            supportingText = { passErr?.let { Text(it) } },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             modifier = Modifier.fillMaxWidth()
         )
 
-        // Pesan error dari validasi atau server
+        // Konfirmasi password + keterangan, hanya untuk aktivasi
+        if (tab == 1) {
+            OutlinedTextField(
+                value = confirm,
+                onValueChange = { confirm = it },
+                label = { Text("Konfirmasi password") },
+                isError = confirmErr != null,
+                supportingText = { confirmErr?.let { Text(it) } },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                "Nama diambil otomatis dari email kampus dan tidak dapat diubah.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        // Error dari ViewModel atau server
         state.error?.let {
             Spacer(Modifier.height(8.dp))
             Text(it, color = MaterialTheme.colorScheme.error)
@@ -90,13 +116,13 @@ fun LoginScreen(
         Spacer(Modifier.height(16.dp))
         Button(
             onClick = {
-                if (tab == 0) vm.login(email, password) else vm.activate(nama, email, password)
+                if (tab == 0) vm.login(email, password) else vm.activate(email, password, confirm)
             },
             enabled = !state.loading,
             modifier = Modifier.fillMaxWidth()
         ) {
             if (state.loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-            else Text(if (tab == 0) "Masuk" else "Aktifkan Akun")
+            else Text(if (tab == 0) "Masuk" else "Aktivasi")
         }
     }
 }

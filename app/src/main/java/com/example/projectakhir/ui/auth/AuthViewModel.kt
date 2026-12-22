@@ -15,6 +15,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.projectakhir.data.local.TokenStore
 import com.example.projectakhir.data.remote.ApiClient
 import com.example.projectakhir.data.repository.AuthRepository
+import com.example.projectakhir.util.Validators
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,8 +35,6 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(AuthUiState())
     val state: StateFlow<AuthUiState> = _state.asStateFlow()
 
-    private val domain = "@mail.umy.ac.id"
-
     // Menjalankan permintaan ke server lalu memperbarui state
     private fun run(block: suspend () -> Result<String>) {
         viewModelScope.launch {
@@ -48,25 +47,21 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // Login: email harus format kampus, password tidak boleh kosong
     fun login(email: String, password: String) {
-        if (email.isBlank() || password.isBlank()) {
-            _state.value = AuthUiState(error = "Email dan password wajib diisi")
-            return
-        }
-        run { repo.login(email.trim(), password) }
+        val err = Validators.emailError(email)
+            ?: if (password.isBlank()) "Password wajib diisi" else null
+        if (err != null) { _state.value = AuthUiState(error = err); return }
+        run { repo.login(email.trim().lowercase(), password) }
     }
 
-    // Aktivasi akun saat login pertama, dengan validasi sebelum dikirim
-    fun activate(nama: String, email: String, password: String) {
-        when {
-            nama.isBlank() || email.isBlank() || password.isBlank() ->
-                _state.value = AuthUiState(error = "Isi semua kolom")
-            !email.trim().lowercase().endsWith(domain) ->
-                _state.value = AuthUiState(error = "Gunakan email kampus ($domain)")
-            password.length < 6 ->
-                _state.value = AuthUiState(error = "Password minimal 6 karakter")
-            else -> run { repo.activate(nama.trim(), email.trim(), password) }
-        }
+    // Aktivasi akun: validasi email, password, dan konfirmasi sebelum dikirim
+    fun activate(email: String, password: String, confirm: String) {
+        val err = Validators.emailError(email)
+            ?: Validators.passwordError(password)
+            ?: if (password != confirm) "Konfirmasi password tidak sama" else null
+        if (err != null) { _state.value = AuthUiState(error = err); return }
+        run { repo.activate(email.trim().lowercase(), password) }
     }
 
     // Menghapus pesan error (dipakai saat pindah tab)
