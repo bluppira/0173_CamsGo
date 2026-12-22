@@ -1,32 +1,31 @@
+/*
+ * File    : MainScreen.kt
+ * Package : com.example.projectakhir.ui.main
+ * Fungsi  : Kerangka layar utama: bilah atas (judul CamsGo + notifikasi)
+ *           dan bottom navigation empat tab.
+ * Isi     : Tab Beranda (feed + cari), To Do List, Message, Profil.
+ *           Ikon lonceng menampilkan lencana jumlah notifikasi belum dibaca
+ *           (REQ-NOTIF-1), diperbarui setiap 15 detik.
+ *           Menu Pengaturan ada di titik tiga pada tab Profil (sesuai SRS).
+ */
 package com.example.projectakhir.ui.main
 
-// ===== IMPORT =====
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -34,90 +33,77 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.projectakhir.ui.home.HomeScreen
 import com.example.projectakhir.ui.message.MessageScreen
+import com.example.projectakhir.ui.notification.NotificationViewModel
 import com.example.projectakhir.ui.profile.ProfileScreen
-import com.example.projectakhir.ui.search.SearchScreen
+import com.example.projectakhir.ui.todo.TodoScreen
+import kotlinx.coroutines.delay
 
-// Data satu tab pada bottom navigation: nama rute, label, dan ikon
-private data class TabItem(
-    val route: String,
-    val label: String,
-    val icon: ImageVector
-)
+private data class TabItem(val route: String, val label: String, val icon: ImageVector)
 
-// Daftar empat tab utama sesuai desain (Beranda, Cari, Message, Profil)
 private val tabs = listOf(
-    TabItem("beranda", "Beranda", Icons.Default.Home),
-    TabItem("cari", "Cari", Icons.Default.Search),
-    TabItem("message", "Message", Icons.Default.Email),
-    TabItem("profil", "Profil", Icons.Default.Person)
+    TabItem("beranda", "Beranda", Icons.Filled.Home),
+    TabItem("todo", "To Do List", Icons.Filled.Checklist),
+    TabItem("message", "Message", Icons.Filled.Email),
+    TabItem("profil", "Profil", Icons.Filled.Person)
 )
 
-// ===== LAYAR UTAMA (kerangka dengan top bar + bottom navigation) =====
-// onOpenNotifications: buka layar notifikasi (ikon lonceng kanan atas)
-// onOpenSettings     : buka layar pengaturan (menu titik tiga kiri atas)
-// onPostClick        : BARU, buka detail post saat sebuah post diketuk
-// onCreateClick      : BARU, buka layar buat post saat tombol + diketuk
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(
     onOpenNotifications: () -> Unit,
     onOpenSettings: () -> Unit,
-    onPostClick: (Int) -> Unit,   // BARU
-    onCreateClick: () -> Unit     // BARU
+    onPostClick: (Int) -> Unit,
+    onCreateClick: () -> Unit,
+    onEditClick: (Int) -> Unit,
+    onAddTodo: () -> Unit,          // buka form tambah tugas
+    onEditTodo: (Int) -> Unit,      // buka form ubah tugas
+    onEditProfile: () -> Unit,      // buka halaman Ubah Profil
+    notifVm: NotificationViewModel = viewModel()
 ) {
-    // Pengendali navigasi khusus antar tab (terpisah dari navigasi utama aplikasi)
     val tabNav = rememberNavController()
     val backStack by tabNav.currentBackStackEntryAsState()
-    val currentRoute = backStack?.destination?.route // tab yang sedang aktif
-    var menuOpen by remember { mutableStateOf(false) } // status menu titik tiga
+    val currentRoute = backStack?.destination?.route
+    val notif by notifVm.state.collectAsStateWithLifecycle()
+
+    // Perbarui jumlah notifikasi belum dibaca saat layar tampil, lalu tiap 15 detik
+    LaunchedEffect(Unit) {
+        while (true) {
+            notifVm.loadUnread()
+            delay(15_000)
+        }
+    }
 
     Scaffold(
-        // ----- Bilah atas -----
         topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text("CamsGo") },
-                // Kiri: titik tiga yang membuka menu Pengaturan
-                navigationIcon = {
-                    Box {
-                        IconButton(onClick = { menuOpen = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "Menu")
-                        }
-                        DropdownMenu(
-                            expanded = menuOpen,
-                            onDismissRequest = { menuOpen = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Pengaturan") },
-                                onClick = {
-                                    menuOpen = false
-                                    onOpenSettings()
-                                }
-                            )
-                        }
-                    }
+            TopAppBar(
+                title = {
+                    Text("CamsGo", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 },
-                // Kanan: ikon notifikasi
                 actions = {
                     IconButton(onClick = onOpenNotifications) {
-                        Icon(Icons.Default.Notifications, contentDescription = "Notifikasi")
+                        BadgedBox(
+                            badge = {
+                                if (notif.unread > 0) {
+                                    Badge { Text(if (notif.unread > 99) "99+" else "${notif.unread}") }
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Filled.Notifications, contentDescription = "Notifikasi")
+                        }
                     }
                 }
             )
         },
-        // ----- Bilah bawah: empat tab -----
         bottomBar = {
             NavigationBar {
                 tabs.forEach { tab ->
                     NavigationBarItem(
-                        selected = currentRoute == tab.route, // tab aktif disorot
+                        selected = currentRoute == tab.route,
                         onClick = {
                             tabNav.navigate(tab.route) {
-                                // Kembali ke tab awal saat back, dan simpan state tiap tab
-                                popUpTo(tabNav.graph.findStartDestination().id) {
-                                    saveState = true
-                                }
-                                launchSingleTop = true // tidak membuat tab ganda
-                                restoreState = true    // pulihkan state tab saat dibuka lagi
+                                popUpTo(tabNav.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
                             }
                         },
                         icon = { Icon(tab.icon, contentDescription = tab.label) },
@@ -127,22 +113,29 @@ fun MainScreen(
             }
         }
     ) { innerPadding ->
-        // ----- Isi: layar sesuai tab yang dipilih -----
         NavHost(
             navController = tabNav,
             startDestination = "beranda",
             modifier = Modifier.padding(innerPadding)
         ) {
-            // BARU: HomeScreen menerima dua lambda dari parameter MainScreen
             composable("beranda") {
                 HomeScreen(
                     onPostClick = onPostClick,
-                    onCreateClick = onCreateClick
+                    onCreateClick = onCreateClick,
+                    onEditClick = onEditClick
                 )
             }
-            composable("cari") { SearchScreen() }
+            composable("todo") { TodoScreen(onAdd = onAddTodo, onEdit = onEditTodo) }
             composable("message") { MessageScreen() }
-            composable("profil") { ProfileScreen() }
+            composable("profil") {
+                ProfileScreen(
+                    onOpenSettings = onOpenSettings,
+                    onPostClick = onPostClick,
+                    onEditClick = onEditClick,
+                    onEditProfile = onEditProfile
+                )
+            }
         }
     }
 }
+// ===== AKHIR FILE =====

@@ -2,10 +2,13 @@
  * File    : ApiService.kt
  * Package : com.example.projectakhir.data.remote
  * Fungsi  : Daftar endpoint REST API yang dipanggil aplikasi (Retrofit).
- * Isi     : Auth  -> activate, login, refresh, logout
- *           User  -> me
- *           Post  -> getPosts (Read + Search + milik sendiri), getPost,
- *                    createPost, updatePost, deletePost, toggleLike
+ * Isi     : Auth       -> activate, login, refresh, logout
+ *           User       -> me, getUserProfile, getUserPosts
+ *           Post       -> getPosts, getPost, createPost, updatePost, deletePost, toggleLike
+ *           Komentar   -> getComments, createComment, updateComment, deleteComment
+ *           To Do      -> getTodos, getTodo, createTodo, updateTodo, setTodoDone, deleteTodo
+ *           Notifikasi -> getNotifications, unreadCount, markNotificationRead,
+ *                         markAllNotificationsRead, deleteNotification
  *           Endpoint yang butuh login menerima header "Authorization: Bearer <token>".
  */
 package com.example.projectakhir.data.remote
@@ -32,9 +35,16 @@ interface ApiService {
     @GET("users/me")
     suspend fun me(@Header("Authorization") auth: String): Response<MeDto>
 
+    @GET("users/{id}")
+    suspend fun getUserProfile(@Header("Authorization") auth: String, @Path("id") id: Int): Response<ProfileDto>
+
+    @GET("users/{id}/posts")
+    suspend fun getUserPosts(@Header("Authorization") auth: String, @Path("id") id: Int): Response<List<PostDto>>
+
+    @PUT("users/me")
+    suspend fun updateMe(@Header("Authorization") auth: String, @Body body: ProfileUpdateRequest): Response<MeDto>
+
     // ===== POST =====
-    // q    = kata kunci / #hashtag / nama penulis (null = semua post)
-    // mine = "1" untuk mengambil post milik sendiri saja
     @GET("posts")
     suspend fun getPosts(
         @Header("Authorization") auth: String,
@@ -43,16 +53,10 @@ interface ApiService {
     ): Response<List<PostDto>>
 
     @GET("posts/{id}")
-    suspend fun getPost(
-        @Header("Authorization") auth: String,
-        @Path("id") id: Int
-    ): Response<PostDto>
+    suspend fun getPost(@Header("Authorization") auth: String, @Path("id") id: Int): Response<PostDto>
 
     @POST("posts")
-    suspend fun createPost(
-        @Header("Authorization") auth: String,
-        @Body body: PostRequest
-    ): Response<PostDto>
+    suspend fun createPost(@Header("Authorization") auth: String, @Body body: PostRequest): Response<PostDto>
 
     @PUT("posts/{id}")
     suspend fun updatePost(
@@ -62,14 +66,89 @@ interface ApiService {
     ): Response<PostDto>
 
     @DELETE("posts/{id}")
-    suspend fun deletePost(
-        @Header("Authorization") auth: String,
-        @Path("id") id: Int
-    ): Response<MessageResponse>
+    suspend fun deletePost(@Header("Authorization") auth: String, @Path("id") id: Int): Response<MessageResponse>
 
     @POST("posts/{id}/like")
-    suspend fun toggleLike(
+    suspend fun toggleLike(@Header("Authorization") auth: String, @Path("id") id: Int): Response<PostDto>
+
+    // ===== KOMENTAR =====
+    @GET("posts/{id}/comments")
+    suspend fun getComments(
+        @Header("Authorization") auth: String,
+        @Path("id") postId: Int,
+        @Query("q") q: String? = null
+    ): Response<List<CommentDto>>
+
+    @POST("posts/{id}/comments")
+    suspend fun createComment(
+        @Header("Authorization") auth: String,
+        @Path("id") postId: Int,
+        @Body body: CommentRequest
+    ): Response<CommentDto>
+
+    @PUT("comments/{id}")
+    suspend fun updateComment(
+        @Header("Authorization") auth: String,
+        @Path("id") id: Int,
+        @Body body: CommentRequest
+    ): Response<CommentDto>
+
+    @DELETE("comments/{id}")
+    suspend fun deleteComment(@Header("Authorization") auth: String, @Path("id") id: Int): Response<MessageResponse>
+
+    // ===== TO DO =====
+    // q = kata kunci judul atau mata kuliah
+    @GET("todos")
+    suspend fun getTodos(
+        @Header("Authorization") auth: String,
+        @Query("q") q: String? = null
+    ): Response<List<TodoDto>>
+
+    @GET("todos/{id}")
+    suspend fun getTodo(@Header("Authorization") auth: String, @Path("id") id: Int): Response<TodoDto>
+
+    @POST("todos")
+    suspend fun createTodo(@Header("Authorization") auth: String, @Body body: TodoRequest): Response<TodoDto>
+
+    @PUT("todos/{id}")
+    suspend fun updateTodo(
+        @Header("Authorization") auth: String,
+        @Path("id") id: Int,
+        @Body body: TodoRequest
+    ): Response<TodoDto>
+
+    @PATCH("todos/{id}/done")
+    suspend fun setTodoDone(
+        @Header("Authorization") auth: String,
+        @Path("id") id: Int,
+        @Body body: DoneRequest
+    ): Response<TodoDto>
+
+    @DELETE("todos/{id}")
+    suspend fun deleteTodo(@Header("Authorization") auth: String, @Path("id") id: Int): Response<MessageResponse>
+
+    // ===== NOTIFIKASI =====
+    // q = kata kunci isi, type = COMMENT / ANNOUNCEMENT / MESSAGE
+    @GET("notifications")
+    suspend fun getNotifications(
+        @Header("Authorization") auth: String,
+        @Query("q") q: String? = null,
+        @Query("type") type: String? = null
+    ): Response<List<NotificationDto>>
+
+    @GET("notifications/unread-count")
+    suspend fun unreadCount(@Header("Authorization") auth: String): Response<CountResponse>
+
+    @PATCH("notifications/{id}/read")
+    suspend fun markNotificationRead(
         @Header("Authorization") auth: String,
         @Path("id") id: Int
-    ): Response<PostDto>
+    ): Response<NotificationDto>
+
+    @PATCH("notifications/read-all")
+    suspend fun markAllNotificationsRead(@Header("Authorization") auth: String): Response<MessageResponse>
+
+    @DELETE("notifications/{id}")
+    suspend fun deleteNotification(@Header("Authorization") auth: String, @Path("id") id: Int): Response<MessageResponse>
 }
+// ===== AKHIR FILE =====
