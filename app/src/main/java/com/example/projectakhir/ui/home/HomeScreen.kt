@@ -1,181 +1,299 @@
+/*
+ * File    : HomeScreen.kt
+ * Package : com.example.projectakhir.ui.home
+ * Fungsi  : Tampilan Beranda: kolom pencarian + feed post terbaru.
+ * Isi     : HomeScreen -> kolom cari (kata kunci, #hashtag, nama; REQ-POST-5),
+ *                         feed post (REQ-POST-2), tombol + buat post, dialog hapus
+ *           PostCard   -> kartu satu post: avatar, nama, lencana peran
+ *                         (Dosen/Admin), @nickname, waktu, isi, hashtag,
+ *                         komentar, like, dan menu ubah/hapus
+ */
 package com.example.projectakhir.ui.home
 
-// ===== IMPORT =====
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.delay
 
-// ===== MODEL DATA =====
-// Bentuk data satu post yang ditampilkan di layar (sementara data contoh,
-// nanti diganti data dari backend lewat PostDto)
-data class PostUi(
-    val id: Int,
-    val author: String,       // nama penulis
-    val role: String,         // Mahasiswa / Dosen / Admin
-    val time: String,         // waktu tampil, misal "5 menit lalu"
-    val content: String,      // isi post
-    val hashtags: List<String>, // daftar hashtag tanpa tanda #
-    val likes: Int,           // jumlah like
-    val comments: Int,        // jumlah komentar
-    val liked: Boolean = false // apakah user sudah like
-)
-
-// ===== DATA CONTOH =====
-// Dibuat public (tanpa private) supaya bisa dipakai PostDetailScreen
-val dummyPosts = listOf(
-    PostUi(1, "Safira Dwi", "Mahasiswa", "5 menit lalu",
-        "Ada yang punya catatan Pengembangan Aplikasi Mobile minggu ini?",
-        listOf("mobile", "kuliah"), 12, 3),
-    PostUi(2, "Dr. Budi", "Dosen", "1 jam lalu",
-        "Kuis dimajukan ke hari Kamis, mohon dipersiapkan.",
-        listOf("pengumuman"), 40, 8),
-    PostUi(3, "Rina Aulia", "Mahasiswa", "Kemarin",
-        "Open recruitment UKM fotografi sudah dibuka!",
-        listOf("ukm", "foto"), 25, 5)
-)
-
-// ===== LAYAR BERANDA =====
-// onPostClick  : dipanggil saat sebuah post diketuk (menuju detail post)
-// onCreateClick: dipanggil saat tombol + diketuk (menuju buat post)
 @Composable
 fun HomeScreen(
     onPostClick: (Int) -> Unit = {},
-    onCreateClick: () -> Unit = {}
+    onCreateClick: () -> Unit = {},
+    onEditClick: (Int) -> Unit = {},
+    vm: PostViewModel = viewModel()
 ) {
-    // State daftar post; setiap kali berubah, tampilan otomatis diperbarui
-    var posts by remember { mutableStateOf(dummyPosts) }
+    val state by vm.state.collectAsStateWithLifecycle()
+    var query by rememberSaveable { mutableStateOf("") }
+    var toDelete by remember { mutableStateOf<PostUi?>(null) }
 
-    // Box dipakai supaya tombol + bisa menumpuk di atas daftar post
+    // Muat feed saat Beranda tampil; jika sedang mencari, tunggu 0,4 detik setelah berhenti mengetik
+    LaunchedEffect(query) {
+        if (query.isNotBlank()) delay(400)
+        vm.loadFeed(query.trim().ifBlank { null })
+    }
+
     Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
 
-        // Daftar post yang bisa di-scroll (feed)
-        LazyColumn(
-            contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp) // jarak antar post
-        ) {
-            items(posts, key = { it.id }) { post ->
-                PostCard(
-                    post = post,
-                    onClick = { onPostClick(post.id) },
-                    // Saat like ditekan: balik status liked dan ubah jumlah like
-                    onLike = {
-                        posts = posts.map {
-                            if (it.id == post.id)
-                                it.copy(
-                                    liked = !it.liked,
-                                    likes = if (it.liked) it.likes - 1 else it.likes + 1
-                                )
-                            else it
+            // ----- Kolom pencarian -----
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Cari post, #hashtag, atau nama") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = if (query.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Hapus pencarian")
                         }
                     }
-                )
+                } else null,
+                singleLine = true,
+                shape = RoundedCornerShape(28.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.surfaceVariant
+                ),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+            )
+
+            // ----- Isi: loading, error, kosong, atau daftar post -----
+            Box(Modifier.fillMaxSize()) {
+                when {
+                    state.loading && state.posts.isEmpty() ->
+                        CircularProgressIndicator(Modifier.align(Alignment.Center))
+
+                    state.error != null && state.posts.isEmpty() ->
+                        Column(
+                            Modifier.align(Alignment.Center).padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(state.error ?: "", color = MaterialTheme.colorScheme.error)
+                            TextButton(onClick = { vm.refresh() }) { Text("Coba lagi") }
+                        }
+
+                    state.posts.isEmpty() ->
+                        Text(
+                            if (query.isBlank()) "Belum ada post. Jadilah yang pertama!"
+                            else "Tidak ada hasil untuk \"$query\"",
+                            Modifier.align(Alignment.Center)
+                        )
+
+                    else -> LazyColumn(
+                        contentPadding = PaddingValues(start = 12.dp, top = 4.dp, end = 12.dp, bottom = 88.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        state.error?.let { msg ->
+                            item { Text(msg, color = MaterialTheme.colorScheme.error) }
+                        }
+                        items(state.posts, key = { it.id }) { post ->
+                            val isOwner = post.userId == state.meId
+                            PostCard(
+                                post = post,
+                                onClick = { onPostClick(post.id) },
+                                onLike = { vm.toggleLike(post.id) },
+                                canEdit = isOwner,
+                                canDelete = isOwner || state.isAdmin,
+                                onEdit = { onEditClick(post.id) },
+                                onDelete = { toDelete = post }
+                            )
+                        }
+                    }
+                }
             }
         }
 
-        // Tombol + di pojok kanan bawah untuk membuat post baru
+        // Tombol tulis post
         FloatingActionButton(
             onClick = onCreateClick,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(16.dp)
+            shape = CircleShape,
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
         ) {
-            Icon(Icons.Filled.Add, contentDescription = "Buat post")
+            Icon(Icons.Filled.Edit, contentDescription = "Buat post")
         }
+    }
+
+    // Dialog konfirmasi hapus post
+    toDelete?.let { post ->
+        DeletePostDialog(
+            onConfirm = { vm.delete(post.id); toDelete = null },
+            onDismiss = { toDelete = null }
+        )
     }
 }
 
-// ===== KARTU SATU POST =====
-// Dipakai juga di PostDetailScreen
+// ===== Dialog konfirmasi hapus (dipakai di Beranda dan Profil) =====
 @Composable
-fun PostCard(post: PostUi, onClick: () -> Unit, onLike: () -> Unit) {
+fun DeletePostDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Hapus post?") },
+        text = { Text("Post beserta komentar dan like-nya akan dihapus permanen.") },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("Hapus") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } }
+    )
+}
+
+// ===== Lencana kecil peran (Dosen / Admin) =====
+@Composable
+fun RoleBadge(role: String) {
+    if (role == "Mahasiswa") return
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = if (role == "Admin") MaterialTheme.colorScheme.errorContainer
+        else MaterialTheme.colorScheme.tertiaryContainer
+    ) {
+        Text(
+            role,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+        )
+    }
+}
+
+// ===== Avatar bulat berisi huruf pertama nama =====
+@Composable
+fun InitialAvatar(name: String, size: Int = 44) {
+    Box(
+        Modifier.size(size.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            name.firstOrNull()?.uppercase() ?: "?",
+            color = MaterialTheme.colorScheme.onPrimary,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+// ===== KARTU SATU POST (Beranda, Profil, Detail Post) =====
+@Composable
+fun PostCard(
+    post: PostUi,
+    onClick: () -> Unit,
+    onLike: () -> Unit,
+    canEdit: Boolean = false,
+    canDelete: Boolean = false,
+    onEdit: () -> Unit = {},
+    onDelete: () -> Unit = {}
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+
     Card(
         modifier = Modifier.fillMaxWidth().clickable { onClick() },
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-        )
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(Modifier.padding(16.dp)) {
 
-            // Baris atas: avatar bulat (huruf pertama nama), nama, peran, dan waktu
+            // Baris atas: avatar, nama + lencana, @nickname • waktu, menu
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
-                    contentAlignment = Alignment.Center
-                ) {
+                InitialAvatar(post.author)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            post.author,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        RoleBadge(post.role)
+                    }
                     Text(
-                        post.author.first().toString(),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        fontWeight = FontWeight.Bold
+                        (if (post.nickname.isNotBlank()) "@${post.nickname} • " else "") +
+                                post.time + if (post.edited) " • diubah" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text(post.author, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "${post.role} • ${post.time}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                if (canEdit || canDelete) {
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(Icons.Filled.MoreHoriz, contentDescription = "Opsi post")
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            if (canEdit) DropdownMenuItem(
+                                text = { Text("Ubah") },
+                                onClick = { menuOpen = false; onEdit() }
+                            )
+                            if (canDelete) DropdownMenuItem(
+                                text = { Text("Hapus") },
+                                onClick = { menuOpen = false; onDelete() }
+                            )
+                        }
+                    }
                 }
             }
 
             // Isi post
-            Spacer(Modifier.height(12.dp))
-            Text(post.content, style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(10.dp))
+            Text(post.content, style = MaterialTheme.typography.bodyLarge)
 
-            // Hashtag (hanya tampil jika ada)
+            // Hashtag
             if (post.hashtags.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    post.hashtags.forEach {
-                        Text(
-                            "#$it",
-                            color = MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                    }
-                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    post.hashtags.joinToString(" ") { "#$it" },
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelLarge
+                )
             }
 
-            // Baris bawah: tombol like + jumlah, ikon komentar + jumlah
-            Spacer(Modifier.height(8.dp))
+            // Komentar dan like
+            Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onLike) {
-                    Icon(
-                        // hati penuh jika sudah like, hati kosong jika belum
-                        if (post.liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                        contentDescription = "Suka",
-                        tint = if (post.liked) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Text("${post.likes}")
-                Spacer(Modifier.width(16.dp))
                 Icon(
                     Icons.Outlined.ChatBubbleOutline,
                     contentDescription = "Komentar",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
                 )
                 Spacer(Modifier.width(6.dp))
-                Text("${post.comments}")
+                Text("${post.comments}", style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.width(20.dp))
+                IconButton(onClick = onLike, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        if (post.liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                        contentDescription = "Suka",
+                        tint = if (post.liked) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Text("${post.likes}", style = MaterialTheme.typography.bodySmall)
             }
         }
     }
