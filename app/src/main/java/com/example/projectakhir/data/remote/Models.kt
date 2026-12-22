@@ -3,7 +3,8 @@
  * Package : com.example.projectakhir.data.remote
  * Fungsi  : Data class untuk request dan response JSON autentikasi dan pengguna.
  * Isi     : ActivateRequest, LoginRequest, RefreshRequest (dikirim);
- *           UserDto, LoginResponse, RefreshResponse, MeDto, MessageResponse (diterima).
+ *           UserDto, LoginResponse, RefreshResponse, MeDto, ProfileDto,
+ *           MessageResponse (diterima).
  */
 package com.example.projectakhir.data.remote
 
@@ -34,6 +35,17 @@ data class MeDto(
     val nickname: String?,
     val bio: String?,
     @SerializedName("photo_url") val photoUrl: String?
+)
+
+// Profil publik pengguna lain, tanpa email (GET /users/{id})
+data class ProfileDto(
+    val id: Int,
+    val nama: String,
+    val role: String,
+    val nickname: String?,
+    val bio: String?,
+    @SerializedName("photo_url") val photoUrl: String?,
+    @SerializedName("post_count") val postCount: Int
 )
 
 data class MessageResponse(val message: String?, val error: String?)
