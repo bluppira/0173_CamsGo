@@ -1,10 +1,11 @@
 /*
  * File    : TodoFormScreen.kt
  * Package : com.example.projectakhir.ui.todo
- * Fungsi  : Form tambah tugas (todoId = null) atau ubah tugas (todoId ada).
- * Isi     : Judul (wajib, maks. 100), deskripsi (opsional), pilihan tenggat
- *           (kalender lalu jam; tanggal lewat tidak bisa dipilih, waktu lewat
- *           ditolak), pesan error, tombol Simpan.
+ * Fungsi  : Form tambah tugas (todoId = null) atau update tugas (todoId ada).
+ * Isi     : Judul (wajib, maks. 100, tanpa simbol; peringatan langsung saat
+ *           mengetik), deskripsi (opsional), pilihan tenggat (kalender lalu jam;
+ *           tanggal lewat tidak bisa dipilih, waktu lewat ditolak), pesan error,
+ *           tombol "Tambah" (form baru) atau "Update" (ubah tugas).
  */
 package com.example.projectakhir.ui.todo
 
@@ -63,7 +64,7 @@ fun TodoFormScreen(
     var showTime by remember { mutableStateOf(false) }
     var pickedDate by remember { mutableStateOf<Long?>(null) }
 
-    // Mode ubah: ambil data lama
+    // Mode update: ambil data lama
     LaunchedEffect(todoId) {
         vm.resetForm()
         if (todoId != null) vm.loadForEdit(todoId)
@@ -93,7 +94,7 @@ fun TodoFormScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (isEdit) "Ubah Tugas" else "Tambah Tugas") },
+                title = { Text(if (isEdit) "Update Tugas" else "Tambah Tugas") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali")
@@ -106,12 +107,26 @@ fun TodoFormScreen(
             Modifier.padding(pad).padding(16.dp).fillMaxSize().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // Judul: peringatan langsung jika berisi simbol
+            val titleError = if (title.isEmpty()) null else Validators.todoTitleError(title)
             OutlinedTextField(
                 value = title,
-                onValueChange = { if (it.length <= 100) title = it },
+                onValueChange = {
+                    if (it.length <= Validators.MAX_TODO_TITLE) title = it
+                    if (state.formError != null) vm.resetForm()
+                },
                 enabled = loaded,
                 label = { Text("Judul tugas *") },
-                supportingText = { Text("${title.length}/100") },
+                isError = titleError != null,
+                supportingText = {
+                    Row(Modifier.fillMaxWidth()) {
+                        Text(
+                            titleError ?: "Huruf, angka, spasi, dan . , - ( )",
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text("${title.length}/${Validators.MAX_TODO_TITLE}")
+                    }
+                },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -141,11 +156,11 @@ fun TodoFormScreen(
 
             Button(
                 onClick = { vm.save(todoId, title, description, dueMillis) },
-                enabled = loaded && !state.saving,
-                modifier = Modifier.fillMaxWidth()
+                enabled = loaded && !state.saving && titleError == null,
+                modifier = Modifier.fillMaxWidth().height(48.dp)
             ) {
                 if (state.saving) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                else Text("Simpan")
+                else Text(if (isEdit) "Update" else "Tambah")
             }
         }
     }
@@ -196,3 +211,4 @@ fun TodoFormScreen(
         )
     }
 }
+// ===== AKHIR FILE =====

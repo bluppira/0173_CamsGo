@@ -5,8 +5,9 @@
  * Isi     : TodoUi, Urgency, TodoFilter -> data dan pilihan tampilan
  *           TodoUiState -> daftar tugas, filter, loading, error, form
  *           load() (Read + Search, membatalkan permintaan lama), setFilter(),
- *           toggleDone(), delete(), loadForEdit(), save() (Create/Update
- *           dengan validasi), resetForm()
+ *           toggleDone(), delete(), loadForEdit() (dipakai Detail dan form
+ *           Update), save() (Create/Update dengan validasi judul tanpa simbol
+ *           dan tenggat), resetForm()
  */
 package com.example.projectakhir.ui.todo
 
@@ -73,7 +74,7 @@ data class TodoUiState(
     val filter: TodoFilter = TodoFilter.SEMUA,
     val loading: Boolean = false,
     val error: String? = null,
-    val editing: TodoUi? = null,     // tugas yang sedang diubah di form
+    val editing: TodoUi? = null,     // tugas yang sedang dilihat (Detail) atau diubah (form Update)
     val saving: Boolean = false,
     val formError: String? = null,
     val saved: Boolean = false
@@ -104,30 +105,38 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(filter = filter) }
     }
 
-    // Tandai selesai / belum selesai
+    // Tandai selesai / belum selesai (daftar dan halaman Detail ikut diperbarui)
     fun toggleDone(todo: TodoUi) {
         viewModelScope.launch {
             repo.setDone(todo.id, !todo.isDone).fold(
                 onSuccess = { t ->
                     val ui = t.toUi()
-                    _state.update { s -> s.copy(todos = s.todos.map { if (it.id == ui.id) ui else it }) }
+                    _state.update { s ->
+                        s.copy(
+                            todos = s.todos.map { if (it.id == ui.id) ui else it },
+                            editing = if (s.editing?.id == ui.id) ui else s.editing
+                        )
+                    }
                 },
                 onFailure = { e -> _state.update { it.copy(error = e.message) } }
             )
         }
     }
 
-    // DELETE
-    fun delete(id: Int) {
+    // DELETE; onDone dipanggil setelah berhasil (misalnya kembali dari Detail)
+    fun delete(id: Int, onDone: () -> Unit = {}) {
         viewModelScope.launch {
             repo.delete(id).fold(
-                onSuccess = { _state.update { s -> s.copy(todos = s.todos.filterNot { it.id == id }) } },
+                onSuccess = {
+                    _state.update { s -> s.copy(todos = s.todos.filterNot { it.id == id }) }
+                    onDone()
+                },
                 onFailure = { e -> _state.update { it.copy(error = e.message) } }
             )
         }
     }
 
-    // Ambil tugas lama untuk form ubah
+    // Ambil satu tugas (untuk halaman Detail dan form Update)
     fun loadForEdit(id: Int) {
         viewModelScope.launch {
             repo.detail(id).fold(
@@ -141,8 +150,7 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
     fun save(id: Int?, title: String, description: String, dueMillis: Long?) {
         val oldDue = _state.value.editing?.takeIf { it.id == id }?.dueMillis
         val err = when {
-            title.isBlank() -> "Judul tugas wajib diisi"
-            title.trim().length > 100 -> "Judul maksimal 100 karakter"
+            Validators.todoTitleError(title) != null -> Validators.todoTitleError(title)
             dueMillis == null -> "Tenggat wajib diisi"
             dueMillis == oldDue -> null                // tenggat tidak diubah
             else -> Validators.dueError(dueMillis)     // tenggat baru tidak boleh lewat

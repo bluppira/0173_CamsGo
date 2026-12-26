@@ -13,12 +13,14 @@
  *   - wordCount()     : menghitung jumlah kata dalam teks
  *   - postError()     : cek isi post tidak kosong dan maksimal 500 kata
  *   - dueError()      : cek tenggat to do tidak boleh waktu yang sudah lewat
+ *   - todoTitleError(): cek judul to do wajib, maks. 100 karakter, tanpa simbol
+ *                       (hanya huruf, angka, spasi, dan tanda . , - ( ))
  *
  *  Semua fungsi mengembalikan pesan error (String) jika tidak valid,
  *  atau null jika valid.
  *
  *  Dipakai oleh: AuthViewModel, LoginScreen, CreatePostScreen,
- *                (nanti) TodoViewModel
+ *                TodoViewModel, TodoFormScreen
  * ============================================================
  */
 package com.example.projectakhir.util
@@ -36,6 +38,11 @@ object Validators {
 
     // Password: hanya huruf (besar/kecil) dan angka
     private val PASSWORD = Regex("^[A-Za-z0-9]+$")
+
+    // Judul to do: huruf, angka, spasi, dan tanda baca dasar . , - ( )
+    private val TODO_TITLE = Regex("^[\\p{L}\\p{N} .,()\\-]+$")
+    private val HAS_LETTER_OR_DIGIT = Regex("[\\p{L}\\p{N}]")
+    const val MAX_TODO_TITLE = 100
 
     // ----- Validasi email -----
     fun emailError(input: String): String? {
@@ -79,4 +86,17 @@ object Validators {
         dueMillis <= now -> "Tenggat tidak boleh waktu yang sudah lewat"
         else -> null
     }
+
+    // ----- Validasi judul to do (tanpa simbol) -----
+    fun todoTitleError(title: String): String? {
+        val t = title.trim()
+        return when {
+            t.isEmpty() -> "Judul tugas wajib diisi"
+            t.length > MAX_TODO_TITLE -> "Judul maksimal $MAX_TODO_TITLE karakter"
+            !TODO_TITLE.matches(t) -> "Judul hanya boleh huruf, angka, spasi, dan tanda . , - ( )"
+            !HAS_LETTER_OR_DIGIT.containsMatchIn(t) -> "Judul harus berisi huruf atau angka"
+            else -> null
+        }
+    }
 }
+// ===== AKHIR FILE =====
