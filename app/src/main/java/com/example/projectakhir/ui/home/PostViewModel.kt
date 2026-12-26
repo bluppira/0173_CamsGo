@@ -5,7 +5,8 @@
  * Isi     : PostUi, CommentUi -> bentuk data untuk tampilan
  *           PostUiState       -> state layar (post, komentar, pengguna, form)
  *           Post     : loadFeed() (membatalkan permintaan lama), refresh(),
- *                      loadDetail(), toggleLike(), delete(), save(), resetForm()
+ *                      loadDetail(), toggleLike(), delete(), save() (teks +
+ *                      gambar lampiran), resetForm()
  *           Komentar : loadComments(), sendComment() (tambah/ubah),
  *                      deleteComment(), clearCommentError()
  */
@@ -42,7 +43,8 @@ data class PostUi(
     val likes: Int,
     val comments: Int,
     val liked: Boolean,
-    val edited: Boolean
+    val edited: Boolean,
+    val imageUrl: String? = null   // path gambar lampiran, contoh "/uploads/post_5.jpg"
 )
 
 // ----- Data komentar untuk tampilan -----
@@ -75,7 +77,8 @@ private fun PostDto.toUi() = PostUi(
     likes = likes,
     comments = comments,
     liked = liked,
-    edited = updatedAt != createdAt
+    edited = updatedAt != createdAt,
+    imageUrl = imageUrl
 )
 
 private fun CommentDto.toUi() = CommentUi(
@@ -185,8 +188,10 @@ class PostViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // CREATE (postId null) atau UPDATE (postId ada), dengan validasi dulu
-    fun save(postId: Int?, content: String) {
+    // CREATE (postId null) atau UPDATE (postId ada), dengan validasi dulu.
+    // image       = gambar baru (JPEG) yang dipilih, null jika tidak ada
+    // removeImage = true jika gambar lama dihapus saat mengubah post
+    fun save(postId: Int?, content: String, image: ByteArray? = null, removeImage: Boolean = false) {
         val err = Validators.postError(content)
         if (err != null) {
             _state.update { it.copy(formError = err) }
@@ -197,7 +202,25 @@ class PostViewModel(app: Application) : AndroidViewModel(app) {
             val result = if (postId == null) repo.create(content.trim())
             else repo.update(postId, content.trim())
             result.fold(
-                onSuccess = { _state.update { it.copy(saving = false, saved = true) } },
+                onSuccess = { post ->
+                    // Setelah teks tersimpan, urus gambarnya
+                    val imageResult = when {
+                        image != null -> repo.uploadImage(post.id, image)
+                        removeImage -> repo.removeImage(post.id)
+                        else -> null
+                    }
+                    if (imageResult != null && imageResult.isFailure) {
+                        _state.update {
+                            it.copy(
+                                saving = false,
+                                formError = "Post tersimpan, tetapi gambar gagal diproses: " +
+                                        imageResult.exceptionOrNull()?.message
+                            )
+                        }
+                    } else {
+                        _state.update { it.copy(saving = false, saved = true) }
+                    }
+                },
                 onFailure = { e -> _state.update { it.copy(saving = false, formError = e.message) } }
             )
         }
@@ -265,3 +288,4 @@ class PostViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(commentError = null) }
     }
 }
+// ===== AKHIR FILE =====

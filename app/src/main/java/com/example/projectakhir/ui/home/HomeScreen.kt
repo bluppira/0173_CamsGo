@@ -37,6 +37,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
+import com.example.projectakhir.util.MediaUrl
 
 @Composable
 fun HomeScreen(
@@ -261,6 +264,19 @@ fun PostCard(
             // Isi post
             Spacer(Modifier.height(10.dp))
             Text(post.content, style = MaterialTheme.typography.bodyLarge)
+
+            // Gambar lampiran (jika ada)
+            post.imageUrl?.let { url ->
+                Spacer(Modifier.height(10.dp))
+                AsyncImage(
+                    model = MediaUrl.of(url),
+                    contentDescription = "Gambar post",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                )
+            }
 
             // Hashtag
             if (post.hashtags.isNotEmpty()) {

@@ -37,7 +37,8 @@ private fun PostDto.toPostUi() = PostUi(
     likes = likes,
     comments = comments,
     liked = liked,
-    edited = updatedAt != createdAt
+    edited = updatedAt != createdAt,
+    imageUrl = imageUrl
 )
 
 data class UserProfileState(
