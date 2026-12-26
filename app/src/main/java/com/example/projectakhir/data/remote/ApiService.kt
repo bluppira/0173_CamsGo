@@ -3,8 +3,9 @@
  * Package : com.example.projectakhir.data.remote
  * Fungsi  : Daftar endpoint REST API yang dipanggil aplikasi (Retrofit).
  * Isi     : Auth       -> activate, login, refresh, logout
- *           User       -> me, getUserProfile, getUserPosts
- *           Post       -> getPosts, getPost, createPost, updatePost, deletePost, toggleLike
+ *           User       -> me, getUserProfile, getUserPosts, updateMe
+ *           Post       -> getPosts, getPost, createPost, updatePost, deletePost, toggleLike,
+ *                         uploadPostImage, deletePostImage (gambar lampiran)
  *           Komentar   -> getComments, createComment, updateComment, deleteComment
  *           To Do      -> getTodos, getTodo, createTodo, updateTodo, setTodoDone, deleteTodo
  *           Notifikasi -> getNotifications, unreadCount, markNotificationRead,
@@ -13,6 +14,7 @@
  */
 package com.example.projectakhir.data.remote
 
+import okhttp3.MultipartBody
 import retrofit2.Response
 import retrofit2.http.*
 
@@ -70,6 +72,18 @@ interface ApiService {
 
     @POST("posts/{id}/like")
     suspend fun toggleLike(@Header("Authorization") auth: String, @Path("id") id: Int): Response<PostDto>
+
+    // Gambar lampiran post (multipart, field "image")
+    @Multipart
+    @POST("posts/{id}/image")
+    suspend fun uploadPostImage(
+        @Header("Authorization") auth: String,
+        @Path("id") id: Int,
+        @Part image: MultipartBody.Part
+    ): Response<MessageResponse>
+
+    @DELETE("posts/{id}/image")
+    suspend fun deletePostImage(@Header("Authorization") auth: String, @Path("id") id: Int): Response<MessageResponse>
 
     // ===== KOMENTAR =====
     @GET("posts/{id}/comments")

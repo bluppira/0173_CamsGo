@@ -5,7 +5,8 @@
  * Isi     : Memakai call() dari BaseRepository (otomatis refresh token saat 401).
  *           Pengguna : me()
  *           Post     : list() (semua / cari / milik sendiri), detail(), create(),
- *                      update(), delete(), toggleLike()
+ *                      update(), delete(), toggleLike(),
+ *                      uploadImage() / removeImage() (gambar lampiran)
  *           Komentar : comments() (lihat + cari), addComment(), updateComment(),
  *                      deleteComment()
  */
@@ -15,6 +16,9 @@ import com.example.projectakhir.data.local.TokenStore
 import com.example.projectakhir.data.remote.ApiService
 import com.example.projectakhir.data.remote.CommentRequest
 import com.example.projectakhir.data.remote.PostRequest
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
 
 class PostRepository(api: ApiService, store: TokenStore) : BaseRepository(api, store) {
 
@@ -38,6 +42,16 @@ class PostRepository(api: ApiService, store: TokenStore) : BaseRepository(api, s
 
     suspend fun toggleLike(id: Int) = call("Like") { api.toggleLike(it, id) }
 
+    // Unggah gambar JPEG untuk post
+    suspend fun uploadImage(id: Int, jpeg: ByteArray) = call("UploadImage") {
+        val part = MultipartBody.Part.createFormData(
+            "image", "post_$id.jpg", jpeg.toRequestBody("image/jpeg".toMediaType())
+        )
+        api.uploadPostImage(it, id, part)
+    }
+
+    suspend fun removeImage(id: Int) = call("RemoveImage") { api.deletePostImage(it, id) }
+
     // ----- Komentar -----
     // Read + Search komentar pada satu post
     suspend fun comments(postId: Int, query: String? = null) =
@@ -51,3 +65,4 @@ class PostRepository(api: ApiService, store: TokenStore) : BaseRepository(api, s
 
     suspend fun deleteComment(id: Int) = call("DeleteComment") { api.deleteComment(it, id) }
 }
+// ===== AKHIR FILE =====
