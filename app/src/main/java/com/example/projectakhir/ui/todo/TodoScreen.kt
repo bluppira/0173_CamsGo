@@ -5,7 +5,9 @@
  * Isi     : Kolom cari (judul/mata kuliah), ringkasan (mendekati tenggat,
  *           aktif, selesai), filter (Semua/Aktif/Selesai), kartu tugas
  *           berwarna sesuai kedesakan, bagian "Telah Diselesaikan",
- *           tombol "+ Tambah Tugas", dan dialog hapus.
+ *           dan tombol "+ Tambah Tugas".
+ *           Ketuk kartu -> halaman Detail Tugas (tombol Update dan Delete ada
+ *           di sana), jadi tugas tidak langsung terbuka dalam mode ubah.
  */
 package com.example.projectakhir.ui.todo
 
@@ -18,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.*
@@ -39,12 +40,11 @@ import kotlinx.coroutines.delay
 @Composable
 fun TodoScreen(
     onAdd: () -> Unit,
-    onEdit: (Int) -> Unit,
+    onEdit: (Int) -> Unit,          // buka Detail Tugas
     vm: TodoViewModel = viewModel()
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
-    var toDelete by remember { mutableStateOf<TodoUi?>(null) }
 
     // Muat daftar saat tab dibuka (dan setelah kembali dari form); cari 0,4 detik setelah berhenti mengetik
     LaunchedEffect(query) {
@@ -127,7 +127,7 @@ fun TodoScreen(
 
             // ----- Tugas aktif -----
             items(shownActive, key = { it.id }) { t ->
-                TodoCard(t, onToggle = { vm.toggleDone(t) }, onEdit = { onEdit(t.id) }, onDelete = { toDelete = t })
+                TodoCard(t, onToggle = { vm.toggleDone(t) }, onOpen = { onEdit(t.id) })
             }
 
             // ----- Telah diselesaikan -----
@@ -141,7 +141,7 @@ fun TodoScreen(
                     )
                 }
                 items(shownDone, key = { it.id }) { t ->
-                    TodoCard(t, onToggle = { vm.toggleDone(t) }, onEdit = { onEdit(t.id) }, onDelete = { toDelete = t })
+                    TodoCard(t, onToggle = { vm.toggleDone(t) }, onOpen = { onEdit(t.id) })
                 }
             }
         }
@@ -154,17 +154,6 @@ fun TodoScreen(
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
-        )
-    }
-
-    // Dialog konfirmasi hapus
-    toDelete?.let { t ->
-        AlertDialog(
-            onDismissRequest = { toDelete = null },
-            title = { Text("Hapus tugas?") },
-            text = { Text("\"${t.title}\" akan dihapus permanen.") },
-            confirmButton = { TextButton(onClick = { vm.delete(t.id); toDelete = null }) { Text("Hapus") } },
-            dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Batal") } }
         )
     }
 }
@@ -180,16 +169,13 @@ private fun SummaryBox(value: String, label: String, color: Color, modifier: Mod
     }
 }
 
-// ===== Kartu satu tugas =====
+// ===== Kartu satu tugas (ketuk -> Detail Tugas) =====
 @Composable
 private fun TodoCard(
     todo: TodoUi,
     onToggle: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onOpen: () -> Unit
 ) {
-    var menuOpen by remember { mutableStateOf(false) }
-
     // Warna garis kiri sesuai kedesakan
     val barColor = when (todo.urgency) {
         Urgency.TERLAMBAT, Urgency.SEGERA -> MaterialTheme.colorScheme.error
@@ -200,7 +186,7 @@ private fun TodoCard(
         MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
 
     Card(
-        modifier = Modifier.fillMaxWidth().clickable { onEdit() },
+        modifier = Modifier.fillMaxWidth().clickable { onOpen() },
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
@@ -208,7 +194,7 @@ private fun TodoCard(
         Row(Modifier.height(IntrinsicSize.Min)) {
             Box(Modifier.width(5.dp).fillMaxHeight().background(barColor))
             Row(
-                Modifier.weight(1f).padding(start = 4.dp, top = 8.dp, bottom = 8.dp),
+                Modifier.weight(1f).padding(start = 4.dp, top = 8.dp, bottom = 8.dp, end = 12.dp),
                 verticalAlignment = Alignment.Top
             ) {
                 Checkbox(checked = todo.isDone, onCheckedChange = { onToggle() })
@@ -242,16 +228,8 @@ private fun TodoCard(
                         )
                     }
                 }
-                Box {
-                    IconButton(onClick = { menuOpen = true }) {
-                        Icon(Icons.Filled.MoreHoriz, contentDescription = "Opsi tugas")
-                    }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(text = { Text("Ubah") }, onClick = { menuOpen = false; onEdit() })
-                        DropdownMenuItem(text = { Text("Hapus") }, onClick = { menuOpen = false; onDelete() })
-                    }
-                }
             }
         }
     }
 }
+// ===== AKHIR FILE =====

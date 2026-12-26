@@ -4,7 +4,8 @@
  * Fungsi  : Mengatur perpindahan antar layar utama aplikasi (Navigation Compose).
  * Isi     : login, main (Beranda, To Do List, Message, Profil), notifications,
  *           settings, edit_profile, create_post, edit_post/{id}, post/{id},
- *           user/{id} (profil pengguna lain), todo_form, todo_form/{id}.
+ *           user/{id} (profil pengguna lain), todo/{id} (detail tugas),
+ *           todo_form (tambah tugas), todo_form/{id} (update tugas).
  *           go()   -> buka layar tanpa dobel walau diketuk dua kali
  *           back() -> kembali hanya sekali walau tombol back diketuk berulang
  */
@@ -30,6 +31,7 @@ import com.example.projectakhir.ui.notification.NotificationScreen
 import com.example.projectakhir.ui.profile.EditProfileScreen
 import com.example.projectakhir.ui.profile.UserProfileScreen
 import com.example.projectakhir.ui.settings.SettingsScreen
+import com.example.projectakhir.ui.todo.TodoDetailScreen
 import com.example.projectakhir.ui.todo.TodoFormScreen
 
 @Composable
@@ -77,7 +79,7 @@ fun AppNavigation() {
                 onCreateClick = { nav.go("create_post") },
                 onEditClick = { id -> nav.go("edit_post/$id") },
                 onAddTodo = { nav.go("todo_form") },
-                onEditTodo = { id -> nav.go("todo_form/$id") },
+                onEditTodo = { id -> nav.go("todo/$id") },     // ketuk tugas -> Detail Tugas
                 onEditProfile = { nav.go("edit_profile") }
             )
         }
@@ -146,12 +148,24 @@ fun AppNavigation() {
             )
         }
 
+        // ----- DETAIL TUGAS (tombol Update dan Delete) -----
+        composable(
+            route = "todo/{id}",
+            arguments = listOf(navArgument("id") { type = NavType.IntType })
+        ) { entry ->
+            TodoDetailScreen(
+                todoId = entry.arguments?.getInt("id") ?: 0,
+                onBack = { nav.back() },
+                onUpdate = { id -> nav.go("todo_form/$id") }
+            )
+        }
+
         // ----- TAMBAH TUGAS -----
         composable("todo_form") {
             TodoFormScreen(todoId = null, onBack = { nav.back() }, onDone = { nav.back() })
         }
 
-        // ----- UBAH TUGAS -----
+        // ----- UPDATE TUGAS -----
         composable(
             route = "todo_form/{id}",
             arguments = listOf(navArgument("id") { type = NavType.IntType })
