@@ -1,11 +1,11 @@
 # CamsGo (CampusGo)
 
-Aplikasi Android media sosial khusus masyarakat kampus UMY. Pengguna masuk dengan email kampus (@mail.umy.ac.id), membuat post dengan hashtag, berkomentar, mengobrol di channel mata kuliah, menerima notifikasi, dan mencatat tugas pribadi di To Do List.
+Aplikasi Android media sosial khusus masyarakat kampus UMY. Pengguna masuk dengan email kampus, membuat post dengan gambar dan hashtag, berkomentar, mengobrol di channel mata kuliah, menerima notifikasi, dan mencatat tugas pribadi di To Do List.
 
-Project Akhir Pengembangan Aplikasi Mobile 2026, Kelas C
+**Project Akhir Pengembangan Aplikasi Mobile 2026, Kelas C**
 Safira Dwi Khairunisa (20240140173)
 
-- Repository mobile: https://github.com/bluppira/0173_CamsGo
+- Repository Mobile: https://github.com/bluppira/0173_CamsGo
 - Repository API: https://github.com/bluppira/0173_API_CamsGo
 
 ## 1. Teknologi
@@ -14,12 +14,14 @@ Safira Dwi Khairunisa (20240140173)
 |---|---|
 | Bahasa | Kotlin |
 | UI | Jetpack Compose, Material 3 |
-| Navigasi | Navigation Compose (bottom navigation 4 tab + layar detail) |
+| Navigasi | Navigation Compose |
 | Arsitektur | MVVM (ViewModel + StateFlow + Repository) |
 | Jaringan | Retrofit, OkHttp, Gson |
-| Penyimpanan lokal | DataStore (access token dan refresh token). Room tidak digunakan |
+| Gambar | Coil |
+| Penyimpanan lokal | DataStore (token dan pengaturan notifikasi) dan file internal (foto profil). Room tidak digunakan |
 | Backend | Node.js + Express (repository terpisah) |
 | Database | PostgreSQL (Neon Cloud) |
+| Versi Android | Minimal Android 8.0 (API 26) |
 
 ## 2. Struktur Folder
 
@@ -27,21 +29,23 @@ Safira Dwi Khairunisa (20240140173)
 app/src/main/java/com/example/projectakhir
 ├── data
 │   ├── local          # TokenStore (DataStore)
-│   ├── remote         # ApiClient, ApiService, model JSON (Auth, Post, Todo, Notification, Profile)
-│   └── repository     # BaseRepository (refresh token otomatis), Auth, Post, Todo, Notification, User
+│   ├── remote         # ApiClient, ApiService, dan model JSON
+│   └── repository     # BaseRepository (refresh token otomatis), Auth, User, Post, Todo, Notification, Channel, Admin
 ├── navigation         # AppNavigation (Navigation Compose)
 ├── ui
-│   ├── auth           # LoginScreen (Masuk + Aktivasi Akun), AuthViewModel
-│   ├── components     # komponen bersama
-│   ├── home           # Beranda + cari, Buat/Ubah Post, Detail Post + komentar
-│   ├── main           # MainScreen (top bar + lencana notifikasi + bottom navigation)
-│   ├── message        # Channel mata kuliah
-│   ├── notification   # Daftar notifikasi
-│   ├── profile        # Profil sendiri, Ubah Profil, profil pengguna lain
-│   ├── settings       # Pengaturan dan logout
-│   ├── todo           # To Do List dan form tugas
-│   └── theme
-├── util               # Validators, TimeFormat
+│   ├── admin          # Panel Admin: pengguna, channel, dan anggota
+│   ├── auth           # Login dan Aktivasi Akun
+│   ├── components     # komponen bersama (dialog laporan, dll.)
+│   ├── home           # Beranda, buat/ubah post, detail post + komentar
+│   ├── main           # bilah atas, lencana notifikasi, dan menu bawah
+│   ├── message        # daftar channel dan chat
+│   ├── notification   # daftar notifikasi
+│   ├── profile        # profil sendiri, Edit Profil, profil pengguna lain
+│   ├── settings       # Pengaturan, ganti password, dan logout
+│   ├── theme
+│   ├── todo           # To Do List, detail, dan form tugas
+│   └── welcome        # Welcome Screen
+├── util               # Validators, TimeFormat, ImageUtil, PhotoStore
 └── MainActivity.kt
 ```
 
@@ -49,68 +53,75 @@ app/src/main/java/com/example/projectakhir
 
 | No | Fitur | Status |
 |---|---|---|
-| 1 | Aktivasi akun dan login email kampus (JWT + refresh token otomatis) | ✅ Selesai |
-| 2 | Logout dengan dialog konfirmasi (refresh token dicabut di server) | ✅ Selesai |
-| 3 | Otorisasi peran: mahasiswa, dosen, admin | 🟡 Lencana peran, admin dapat menghapus post/komentar. Panel admin dan pengumuman dosen belum |
-| 4 | Post (CRUDS) + pencarian kata kunci, #hashtag, dan nama + like | 🟡 Post teks selesai, lampiran gambar belum |
-| 5 | Komentar (CRUDS) + balas dengan @nickname | ✅ Selesai |
-| 6 | Message channel mata kuliah (CRUDS, polling 3–5 detik) | ⬜ Belum |
-| 7 | Notifikasi (CRUDS): lencana belum dibaca, cari, filter tipe, tandai terbaca, hapus | 🟡 Selesai, pengaturan izinkan notifikasi belum |
-| 8 | To Do List (CRUDS): cari, filter, tandai selesai, tenggat tidak boleh lewat | ✅ Selesai |
-| 9 | Profil: lihat, ubah nama panggilan dan bio, lihat profil pengguna lain | 🟡 Ganti password dan foto profil belum |
-| 10 | Panel admin (pengguna dan channel) | ⬜ Belum |
+| 1 | Autentikasi: aktivasi akun (register), login, logout, access token dan refresh token (JWT) | ✅ Selesai |
+| 2 | Otorisasi peran: mahasiswa, dosen, dan admin | ✅ Selesai |
+| 3 | Post (CRUDS): teks, gambar, hashtag, like, cari kata kunci/#hashtag/nama | ✅ Selesai |
+| 4 | Komentar (CRUDS): tambah, lihat, ubah, hapus, cari, dan balas | ✅ Selesai |
+| 5 | To Do List (CRUDS): tenggat, mata kuliah, tandai selesai, filter, dan cari | ✅ Selesai |
+| 6 | Channel mata kuliah (CRUDS) dan pengaturan anggota oleh admin | ✅ Selesai |
+| 7 | Pesan channel (CRUDS): kirim, lihat, ubah, hapus, cari, dan kirim ulang saat gagal | ✅ Selesai |
+| 8 | Pengumuman mata kuliah oleh dosen pengampu | ✅ Selesai |
+| 9 | Notifikasi: lencana belum dibaca, tandai terbaca, cari, filter, hapus, dan izin notifikasi | ✅ Selesai |
+| 10 | Profile: nama panggilan, bio, foto, ganti password, dan profil pengguna lain | ✅ Selesai |
+| 11 | Panel Admin: lihat, cari, dan nonaktifkan pengguna; hapus konten yang melanggar | ✅ Selesai |
+| 12 | Laporkan post, komentar, atau pesan ke admin | ✅ Selesai |
+| 13 | Simpan dan baca file lokal (foto profil) | ✅ Selesai |
 
-Keterangan: ✅ selesai, 🟡 sebagian, ⬜ belum.
+Keterangan: ✅ sudah diimplementasikan, 🟡 sebagian, ⬜ belum.
 
-## 4. Validasi Input
+## 4. Progress Mingguan (Weekly Progress)
 
-- Email: hanya `@mail.umy.ac.id`, sebelum @ hanya huruf kecil, angka, dan titik.
-- Password: hanya huruf dan angka, 6–64 karakter.
-- Nama lengkap diambil otomatis dari email kampus dan tidak dapat diubah.
+Berikut linimasa pengembangan CamsGo berdasarkan riwayat git commit. Hanya minggu yang memiliki commit yang dicantumkan.
+
+### 📅 Minggu 1 (20 November 2026)
+
+- **Inisialisasi & Setup Proyek** (`ef35256`, `82eeb2d`): Proyek Android Jetpack Compose serta dependensi Retrofit, DataStore, dan Navigation Compose.
+- **Lapisan Data Autentikasi** (`9d68a31`, `50f97f3`, `17f9769`, `05baa81`): Model DTO, ApiService, ApiClient, dan AuthRepository.
+- **Navigasi & State** (`03a3916`, `02288a2`): AppNavigation dan AuthViewModel.
+- **Layar Awal** (`8c3cbda`, `c671dea`): HomeScreen dan LoginScreen.
+
+### 📅 Minggu 2 (17 Desember 2026 - 20 Desember 2026)
+
+- **Endpoint Aktivasi Akun** (`481bc60`, `5520ed1`, `4173672`): Aktivasi akun menggantikan alur register dan OTP, saat backend masih berada di repository ini.
+- **Aktivasi Akun di Aplikasi** (`46eefeb`, `40bb3fc`, `83a8401`, `0014af3`, `b09219d`, `901d0c2`): ApiService, model, ViewModel, Repository, dan LoginScreen dua tab; nama diambil dari email kampus.
+- **Navigasi & Beranda** (`8111b25`, `ca473a4`, `19a4dd9`): Rute buat post dan detail post, integrasi di MainActivity, serta kartu post.
+- **Kerangka Layar Utama** (`69af810`, `9941c83`, `483f0fe`, `7d39545`, `975ae28`): TokenStore, MainScreen, serta layar Buat Post, Detail Post, Pengaturan, Notifikasi, Message, dan Profil.
+- **Logout** (`701f500`, `b55e85a`): Refresh token dicabut di server dan dialog konfirmasi logout.
+- **Validasi & Utilitas** (`5e08d3f`, `a489efb`, `fc1d254`): Validator email, password, jumlah kata, dan tanggal, serta format waktu.
+- **Konfigurasi & Dokumentasi** (`e590746`, `7b01685`, `d2ae18a`, `56473f9`): Izin internet, pemisahan backend ke repository API, koneksi emulator, dan README awal.
+
+### 📅 Minggu 3 (22 Desember 2026 - 27 Desember 2026)
+
+- **Post** (`319657f`, `905ca44`, `f010423`): Post tersambung ke API, desain ulang Beranda, pencarian, serta form post dengan pilihan hashtag dan penghitung kata.
+- **Gambar Post** (`3192047`, `cd975e2`): Lampiran gambar dari galeri atau kamera yang diperkecil sebelum diunggah.
+- **Komentar** (`816bab0`): Tambah, ubah, hapus, cari, dan balas komentar.
+- **To Do List** (`8f48027`, `16cf935`, `c407a46`): CRUDS tugas, filter, tandai selesai, validasi judul, dan halaman Detail Tugas.
+- **Notifikasi** (`2d012fd`, `84450f4`): Daftar, cari, filter, tandai terbaca, hapus, dan lencana jumlah belum dibaca.
+- **Profil & Akun** (`5eba61f`, `789dedd`, `37c31d7`): Perbaikan form aktivasi, halaman Profil, Post Saya, edit profil, dan profil pengguna lain.
+- **Dokumentasi** (`ad87169`): Pembaruan README.
+
+### 📅 Minggu 4 (28 Desember 2026 - 29 Desember 2026)
+
+- **Lapisan Data Fitur Baru** (`85786f3`): Model dan repository untuk channel dan admin, serta penyimpanan foto profil sebagai file lokal.
+- **Message** (`b026633`): Chat channel mata kuliah, pengumuman dosen, cari pesan, dan kirim ulang saat koneksi gagal.
+- **Panel Admin** (`5310fc4`, `b06f936`, `4c37628`): Kelola pengguna, channel, dan anggota, pintasan di bilah atas, serta saran pengguna saat menambah anggota.
+- **Laporan & Foto Profil** (`8d23654`): Laporkan konten ke admin, ganti foto profil, dan perbaikan post dobel.
+- **To Do & Notifikasi Channel** (`2d1d810`): Pilihan mata kuliah pada tugas dan notifikasi yang membuka channel.
+- **Welcome Screen & Pengaturan** (`35177ec`): Welcome Screen, login otomatis, ganti password, dan izin notifikasi.
+- **Penyesuaian dengan SRS** (`6a37047`, `41955bb`): Minimal Android 8.0 serta teks Login dan status tugas.
+- **Penyempurnaan Tampilan** (`743a7e5`, `3ed0320`, `8ae0b69`): Tampilan feed, tombol buat post, nama akun dari email kampus, serta tampilan chat dan Profile.
+
+## 5. Validasi Input
+
+- Email: hanya email kampus `@umy.ac.id` (termasuk `@mail.umy.ac.id`). Sebelum @ hanya huruf kecil, angka, dan titik.
+- Password: hanya huruf dan angka, 6–64 karakter. Ganti password memerlukan password lama.
 - Post dan komentar: tidak boleh kosong, maksimal 500 kata.
-- To Do: judul wajib (maks. 100 karakter), tenggat tidak boleh waktu yang sudah lewat.
-- Nama panggilan: 3–30 karakter, huruf kecil/angka/titik, tidak boleh sama dengan pengguna lain. Bio maksimal 160 karakter.
+- To Do: judul wajib (maksimal 100 karakter, tanpa simbol), tenggat wajib dan tidak boleh waktu yang sudah lewat.
+- Nama panggilan: 3–30 karakter, huruf kecil, angka, dan titik, serta tidak boleh sama dengan pengguna lain. Bio maksimal 160 karakter.
 
-## 5. Cara Menjalankan
+## 6. Cara Menjalankan
 
 1. Jalankan backend dari repository API (lihat README di https://github.com/bluppira/0173_API_CamsGo).
-2. Nyalakan emulator, lalu jalankan `adb reverse tcp:3000 tcp:3000` (ulangi setiap emulator dinyalakan ulang).
-3. Buka proyek ini di Android Studio, lalu Run. Aplikasi memanggil API di `http://127.0.0.1:3000/`.
-
-## 6. Progress Mingguan
-
-Linimasa berikut disusun dari riwayat git commit.
-
-### Pertemuan … (20 November 2026)
-- **Inisialisasi proyek** (`ef35256`): proyek Android Jetpack Compose.
-- **Setup dependensi** (`82eeb2d`): Retrofit, DataStore, dan Navigation Compose.
-- **Lapisan data autentikasi** (`9d68a31`, `50f97f3`, `17f9769`, `05baa81`): model DTO, ApiService, ApiClient, dan AuthRepository.
-- **Navigasi dan state** (`03a3916`, `02288a2`): AppNavigation dan AuthViewModel.
-- **Layar awal** (`8c3cbda`, `c671dea`): HomeScreen dan LoginScreen.
-
-### Pertemuan … (17 Desember 2026)
-- **Aktivasi akun menggantikan register dan OTP** (`481bc60`, `5520ed1`, `4173672`, `46eefeb`, `40bb3fc`, `83a8401`, `0014af3`, `b09219d`): endpoint aktivasi, lalu ApiService, model, AuthViewModel, AuthRepository, dan LoginScreen dua tab (Masuk dan Aktivasi Akun).
-- **Navigasi dan Beranda** (`8111b25`, `ca473a4`, `19a4dd9`): rute buat post dan detail post, integrasi AppNavigation di MainActivity, HomeScreen dengan PostCard.
-- **Konfigurasi** (`e590746`): izin internet dan dependensi material icons.
-
-### Pertemuan … (20 Desember 2026)
-- **Validasi** (`5e08d3f`, `901d0c2`): email kampus tanpa simbol, password huruf dan angka, nama diambil dari email.
-- **Pemisahan repository** (`7b01685`): backend dipindahkan ke repository 0173_API_CamsGo.
-- **Kerangka layar utama** (`69af810`, `9941c83`, `483f0fe`, `7d39545`, `975ae28`): TokenStore, MainScreen dengan bottom navigation, layar Buat Post, Detail Post, Pengaturan, Notifikasi, Message, dan Profil.
-- **Logout** (`701f500`, `b55e85a`): refresh token dicabut di server dan dialog konfirmasi logout.
-- **README dan utilitas** (`56473f9`, `a489efb`, `fc1d254`): README awal, Validators dan TimeFormat di package util.
-- **Koneksi emulator** (`d2ae18a`): BASE_URL `127.0.0.1` dengan adb reverse.
-
-### Pertemuan … (22 Desember 2026)
-- **Perbaikan aktivasi akun** (`5eba61f`): form email, password, dan konfirmasi password.
-- **Post tersambung API** (`319657f`): model dan endpoint post, data pengguna, refresh token otomatis, filter post milik sendiri.
-- **Desain ulang Beranda** (`905ca44`): kolom cari di atas feed, kartu post dengan lencana peran, menu ubah/hapus.
-- **Profil** (`789dedd`): data diri, menu Pengaturan di titik tiga, dan daftar Post Saya.
-
-### Pertemuan … (23 Desember 2026)
-- **Komentar** (`816bab0`): tambah, ubah, hapus, cari, dan balas komentar dengan @nickname.
-- **Form post** (`f010423`): tombol Posting berbentuk kapsul, pilih hashtag, dan penghitung kata lingkaran.
-- **To Do List** (`8f48027`): daftar, cari, filter, tambah, ubah, hapus, tandai selesai, dan validasi tenggat.
-- **Notifikasi** (`2d012fd`): daftar, cari, filter tipe, tandai terbaca, dan hapus.
-- **Profil** (`37c31d7`): halaman profil pengguna lain dan ubah nama panggilan/bio.
-- **Integrasi** (`84450f4`): endpoint baru, lencana jumlah notifikasi di ikon lonceng, dan navigasi fitur baru.
+2. Nyalakan emulator, lalu jalankan `adb reverse tcp:3000 tcp:3000`. Ulangi setiap emulator dinyalakan ulang.
+3. Buka proyek ini di Android Studio, tunggu Gradle Sync selesai, lalu tekan Run. Aplikasi memanggil API di `http://127.0.0.1:3000/`.
+4. Akun baru dibuat lewat tab **Aktivasi Akun** dan berperan sebagai mahasiswa. Peran dosen dan admin diatur di database.
