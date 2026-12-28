@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddBox
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
@@ -114,6 +115,10 @@ fun MainScreen(
                     }
                 },
                 actions = {
+                    // Pintasan Panel Admin, hanya tampil untuk peran ADMIN (REQ-ROLE-2)
+                    if (user.isAdmin) IconButton(onClick = onOpenAdmin) {
+                        Icon(Icons.Filled.AdminPanelSettings, contentDescription = "Panel Admin")
+                    }
                     IconButton(onClick = onOpenNotifications) {
                         BadgedBox(
                             badge = {
