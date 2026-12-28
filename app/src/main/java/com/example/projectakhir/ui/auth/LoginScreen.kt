@@ -2,7 +2,7 @@
  * File    : LoginScreen.kt
  * Package : com.example.projectakhir.ui.auth
  * Fungsi  : Tampilan login dan aktivasi akun (login pertama).
- * Isi     : Dua tab (Masuk dan Aktivasi Akun), kolom email, password,
+ * Isi     : Dua tab (Login dan Aktivasi Akun), kolom email, password,
  *           konfirmasi password, pesan error langsung di bawah kolom,
  *           dan tombol aksi. State diambil dari AuthViewModel.
  */
@@ -50,13 +50,13 @@ fun LoginScreen(
     ) {
         Text("CamsGo", style = MaterialTheme.typography.headlineLarge)
         Text(
-            if (tab == 0) "Masuk dengan email kampus" else "Aktifkan akun dengan email kampus",
+            if (tab == 0) "Login dengan email kampus" else "Aktifkan akun dengan email kampus",
             style = MaterialTheme.typography.bodyMedium
         )
         Spacer(Modifier.height(16.dp))
 
         TabRow(selectedTabIndex = tab) {
-            Tab(selected = tab == 0, onClick = { tab = 0; vm.clearError() }, text = { Text("Masuk") })
+            Tab(selected = tab == 0, onClick = { tab = 0; vm.clearError() }, text = { Text("Login") })
             Tab(selected = tab == 1, onClick = { tab = 1; vm.clearError() }, text = { Text("Aktivasi Akun") })
         }
         Spacer(Modifier.height(16.dp))
@@ -66,7 +66,7 @@ fun LoginScreen(
             value = email,
             onValueChange = { email = it.trim() },
             label = { Text("Email kampus") },
-            placeholder = { Text("nama.nim@mail.umy.ac.id") },
+            placeholder = { Text("nama@umy.ac.id") },
             isError = emailErr != null,
             supportingText = { emailErr?.let { Text(it) } },
             singleLine = true,
@@ -122,7 +122,7 @@ fun LoginScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             if (state.loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-            else Text(if (tab == 0) "Masuk" else "Aktivasi")
+            else Text(if (tab == 0) "Login" else "Aktivasi")
         }
     }
 }

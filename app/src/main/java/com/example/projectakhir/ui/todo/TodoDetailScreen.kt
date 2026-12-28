@@ -71,7 +71,7 @@ fun TodoDetailScreen(
             todo.isDone -> "Selesai" to MaterialTheme.colorScheme.tertiaryContainer
             late -> "Terlambat" to MaterialTheme.colorScheme.errorContainer
             todo.urgency == Urgency.SEGERA -> "Mendekati tenggat" to MaterialTheme.colorScheme.errorContainer
-            else -> "Aktif" to MaterialTheme.colorScheme.primaryContainer
+            else -> "Belum selesai" to MaterialTheme.colorScheme.primaryContainer
         }
 
         Column(

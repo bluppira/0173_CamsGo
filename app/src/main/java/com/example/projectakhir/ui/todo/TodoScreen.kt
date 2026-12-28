@@ -3,7 +3,7 @@
  * Package : com.example.projectakhir.ui.todo
  * Fungsi  : Tab To Do List: daftar tugas pribadi.
  * Isi     : Kolom cari (judul/mata kuliah), ringkasan (mendekati tenggat,
- *           aktif, selesai), filter (Semua/Aktif/Selesai), kartu tugas
+ *           aktif, selesai), filter (Semua/Belum selesai/Selesai), kartu tugas
  *           berwarna sesuai kedesakan, bagian "Telah Diselesaikan",
  *           dan tombol "+ Tambah Tugas".
  *           Ketuk kartu -> halaman Detail Tugas (tombol Update dan Delete ada
@@ -87,7 +87,7 @@ fun TodoScreen(
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SummaryBox("$urgent", "Mendekati tenggat", MaterialTheme.colorScheme.errorContainer, Modifier.weight(1f))
-                    SummaryBox("${active.size}", "Aktif", MaterialTheme.colorScheme.primaryContainer, Modifier.weight(1f))
+                    SummaryBox("${active.size}", "Belum selesai", MaterialTheme.colorScheme.primaryContainer, Modifier.weight(1f))
                     SummaryBox("${done.size}", "Selesai", MaterialTheme.colorScheme.tertiaryContainer, Modifier.weight(1f))
                 }
             }
