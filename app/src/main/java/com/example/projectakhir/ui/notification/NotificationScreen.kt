@@ -6,7 +6,8 @@
  *           ikon filter tipe (Semua/Komentar/Pengumuman/Pesan), dan ikon
  *           tandai semua dibaca. Daftar notifikasi (belum dibaca diberi latar
  *           dan titik), menu ⋯ (Tandai dibaca / Hapus).
- *           Ketuk notifikasi -> ditandai terbaca dan membuka post terkait.
+ *           Ketuk notifikasi -> ditandai terbaca dan membuka post atau channel.
+ *           Jika notifikasi dimatikan di Pengaturan, daftar tidak ditampilkan.
  */
 package com.example.projectakhir.ui.notification
 
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.projectakhir.ui.settings.SettingsViewModel
 import kotlinx.coroutines.delay
 
 private fun iconFor(type: String): ImageVector = when (type) {
@@ -61,8 +63,11 @@ private fun labelFor(type: String): String = when (type) {
 fun NotificationScreen(
     onBack: () -> Unit,
     onOpenPost: (Int) -> Unit = {},
-    vm: NotificationViewModel = viewModel()
+    onOpenChannel: (Int) -> Unit = {},
+    vm: NotificationViewModel = viewModel(),
+    settingsVm: SettingsViewModel = viewModel()
 ) {
+    val enabled by settingsVm.notifEnabled.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -147,6 +152,12 @@ fun NotificationScreen(
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             when {
+                !enabled -> Text(
+                    "Notifikasi dimatikan. Aktifkan lagi di Profile, titik tiga, Pengaturan.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.Center).padding(32.dp)
+                )
+
                 state.loading && state.items.isEmpty() ->
                     CircularProgressIndicator(Modifier.align(Alignment.Center))
 
@@ -172,7 +183,10 @@ fun NotificationScreen(
                         NotifItem(
                             n = n,
                             onClick = {
-                                vm.open(n) { item -> item.postId?.let(onOpenPost) }
+                                vm.open(n) { item ->
+                                    if (item.postId != null) onOpenPost(item.postId)
+                                    else if (item.channelId != null) onOpenChannel(item.channelId)
+                                }
                             },
                             onMarkRead = { vm.markRead(n.id) },
                             onDelete = { vm.delete(n.id) }
@@ -225,7 +239,7 @@ private fun NotifItem(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                "${labelFor(n.type)} • ${n.time}",
+                "${if (n.content.startsWith("Laporan:")) "Laporan" else labelFor(n.type)} • ${n.time}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

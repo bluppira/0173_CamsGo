@@ -7,7 +7,7 @@
  *           load() (Read + Search, membatalkan permintaan lama), setFilter(),
  *           toggleDone(), delete(), loadForEdit() (dipakai Detail dan form
  *           Update), save() (Create/Update dengan validasi judul tanpa simbol
- *           dan tenggat), resetForm()
+ *           dan tenggat), loadChannels() (pilihan mata kuliah), resetForm()
  */
 package com.example.projectakhir.ui.todo
 
@@ -16,8 +16,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.projectakhir.data.local.TokenStore
 import com.example.projectakhir.data.remote.ApiClient
+import com.example.projectakhir.data.remote.ChannelDto
 import com.example.projectakhir.data.remote.TodoDto
 import com.example.projectakhir.data.remote.TodoRequest
+import com.example.projectakhir.data.repository.ChannelRepository
 import com.example.projectakhir.data.repository.TodoRepository
 import com.example.projectakhir.util.TimeFormat
 import com.example.projectakhir.util.Validators
@@ -32,7 +34,7 @@ import kotlinx.coroutines.launch
 enum class Urgency { TERLAMBAT, SEGERA, NORMAL, SELESAI }
 
 // Pilihan filter di atas daftar
-enum class TodoFilter(val label: String) { SEMUA("Semua"), AKTIF("Aktif"), SELESAI("Selesai") }
+enum class TodoFilter(val label: String) { SEMUA("Semua"), AKTIF("Belum selesai"), SELESAI("Selesai") }
 
 data class TodoUi(
     val id: Int,
@@ -41,6 +43,7 @@ data class TodoUi(
     val dueMillis: Long,
     val dueText: String,      // contoh "Hari ini, 23:59"
     val isDone: Boolean,
+    val channelId: Int?,      // mata kuliah terkait (opsional)
     val course: String?,      // contoh "PAM-C • Pengembangan Aplikasi Mobile"
     val urgency: Urgency
 )
@@ -56,6 +59,7 @@ private fun TodoDto.toUi(now: Long = System.currentTimeMillis()): TodoUi {
         dueMillis = due,
         dueText = TimeFormat.due(due, now),
         isDone = isDone,
+        channelId = channelId,
         course = when {
             courseCode != null && courseName != null -> "$courseCode • $courseName"
             else -> courseName
@@ -77,12 +81,14 @@ data class TodoUiState(
     val editing: TodoUi? = null,     // tugas yang sedang dilihat (Detail) atau diubah (form Update)
     val saving: Boolean = false,
     val formError: String? = null,
-    val saved: Boolean = false
+    val saved: Boolean = false,
+    val channels: List<ChannelDto> = emptyList()   // pilihan mata kuliah di form
 )
 
 class TodoViewModel(app: Application) : AndroidViewModel(app) {
 
     private val repo = TodoRepository(ApiClient.api, TokenStore(app))
+    private val channelRepo = ChannelRepository(ApiClient.api, TokenStore(app))
 
     private val _state = MutableStateFlow(TodoUiState())
     val state: StateFlow<TodoUiState> = _state.asStateFlow()
@@ -146,8 +152,15 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // Mata kuliah yang bisa dipilih = channel yang diikuti pengguna
+    fun loadChannels() {
+        viewModelScope.launch {
+            channelRepo.list().onSuccess { list -> _state.update { it.copy(channels = list) } }
+        }
+    }
+
     // CREATE (id null) atau UPDATE (id ada), dengan validasi dulu
-    fun save(id: Int?, title: String, description: String, dueMillis: Long?) {
+    fun save(id: Int?, title: String, description: String, dueMillis: Long?, channelId: Int?) {
         val oldDue = _state.value.editing?.takeIf { it.id == id }?.dueMillis
         val err = when {
             Validators.todoTitleError(title) != null -> Validators.todoTitleError(title)
@@ -162,7 +175,8 @@ class TodoViewModel(app: Application) : AndroidViewModel(app) {
         val body = TodoRequest(
             title = title.trim(),
             description = description.trim().ifBlank { null },
-            dueDate = TimeFormat.toIso(dueMillis!!)
+            dueDate = TimeFormat.toIso(dueMillis!!),
+            channelId = channelId
         )
         viewModelScope.launch {
             _state.update { it.copy(saving = true, formError = null) }

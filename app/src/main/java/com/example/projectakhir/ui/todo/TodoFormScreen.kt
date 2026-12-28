@@ -3,8 +3,8 @@
  * Package : com.example.projectakhir.ui.todo
  * Fungsi  : Form tambah tugas (todoId = null) atau update tugas (todoId ada).
  * Isi     : Judul (wajib, maks. 100, tanpa simbol; peringatan langsung saat
- *           mengetik), deskripsi (opsional), pilihan tenggat (kalender lalu jam;
- *           tanggal lewat tidak bisa dipilih, waktu lewat ditolak), pesan error,
+ *           mengetik), deskripsi (opsional), mata kuliah (opsional, REQ-TODO-1),
+ *           pilihan tenggat (kalender lalu jam; tanggal lewat tidak bisa dipilih, waktu lewat ditolak), pesan error,
  *           tombol "Tambah" (form baru) atau "Update" (ubah tugas).
  */
 package com.example.projectakhir.ui.todo
@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.School
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -59,6 +60,8 @@ fun TodoFormScreen(
     var title by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
     var dueMillis by rememberSaveable { mutableStateOf<Long?>(null) }
+    var channelId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var courseMenu by remember { mutableStateOf(false) }
     var loaded by rememberSaveable { mutableStateOf(!isEdit) }
     var showDate by remember { mutableStateOf(false) }
     var showTime by remember { mutableStateOf(false) }
@@ -67,6 +70,7 @@ fun TodoFormScreen(
     // Mode update: ambil data lama
     LaunchedEffect(todoId) {
         vm.resetForm()
+        vm.loadChannels()
         if (todoId != null) vm.loadForEdit(todoId)
     }
     LaunchedEffect(state.editing) {
@@ -75,6 +79,7 @@ fun TodoFormScreen(
             title = e.title
             description = e.description
             dueMillis = e.dueMillis
+            channelId = e.channelId
             loaded = true
         }
     }
@@ -140,6 +145,33 @@ fun TodoFormScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
+            // Mata kuliah (opsional): channel yang diikuti
+            val course = state.channels.find { it.id == channelId }?.let { "${it.courseCode} • ${it.name}" }
+                ?: state.editing?.course?.takeIf { channelId != null }
+            Box(Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = { courseMenu = true },
+                    enabled = loaded,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Outlined.School, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(course ?: "Pilih mata kuliah (opsional)")
+                }
+                DropdownMenu(expanded = courseMenu, onDismissRequest = { courseMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Tanpa mata kuliah") },
+                        onClick = { channelId = null; courseMenu = false }
+                    )
+                    state.channels.forEach { ch ->
+                        DropdownMenuItem(
+                            text = { Text("${ch.courseCode} • ${ch.name}") },
+                            onClick = { channelId = ch.id; courseMenu = false }
+                        )
+                    }
+                }
+            }
+
             // Pilih tenggat: kalender lalu jam
             OutlinedButton(
                 onClick = { showDate = true },
@@ -155,7 +187,7 @@ fun TodoFormScreen(
             state.formError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
             Button(
-                onClick = { vm.save(todoId, title, description, dueMillis) },
+                onClick = { vm.save(todoId, title, description, dueMillis, channelId) },
                 enabled = loaded && !state.saving && titleError == null,
                 modifier = Modifier.fillMaxWidth().height(48.dp)
             ) {
