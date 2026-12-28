@@ -1,19 +1,22 @@
 /*
  * File    : BaseRepository.kt
  * Package : com.example.projectakhir.data.repository
- * Fungsi  : Dasar untuk repository fitur (To Do, dan fitur berikutnya).
+ * Fungsi  : Dasar untuk semua repository fitur.
  * Isi     : call() -> menjalankan request dengan access token; jika 401,
- *           otomatis refresh token lalu mengulang sekali (REQ-AUTH-9).
+ *           otomatis refresh token lalu mengulang sekali. Jika refresh token
+ *           juga ditolak server, token dihapus dan pengguna diarahkan ke Login.
  *           errorOf() -> mengambil pesan error dari server.
  */
 package com.example.projectakhir.data.repository
 
 import android.util.Log
+import com.example.projectakhir.data.local.SessionEvents
 import com.example.projectakhir.data.local.TokenStore
 import com.example.projectakhir.data.remote.ApiService
 import com.example.projectakhir.data.remote.MessageResponse
 import com.example.projectakhir.data.remote.RefreshRequest
 import com.google.gson.Gson
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import retrofit2.Response
 
@@ -31,18 +34,17 @@ open class BaseRepository(
 
     private suspend fun bearer() = "Bearer ${store.accessToken.first().orEmpty()}"
 
+    // true jika dapat access token baru. Error koneksi diteruskan ke call(),
+    // supaya internet putus tidak dianggap sesi berakhir.
     private suspend fun refreshAccessToken(): Boolean {
         val refresh = store.refreshToken.first() ?: return false
-        return try {
-            val r = api.refresh(RefreshRequest(refresh))
-            val body = r.body()
-            if (r.isSuccessful && body != null) {
-                store.save(body.accessToken, refresh)
-                true
-            } else false
-        } catch (e: Exception) {
-            false
+        val r = api.refresh(RefreshRequest(refresh))
+        val body = r.body()
+        if (r.isSuccessful && body != null) {
+            store.save(body.accessToken, refresh)
+            return true
         }
+        return false
     }
 
     protected suspend fun <T> call(
@@ -54,11 +56,18 @@ open class BaseRepository(
         val body = r.body()
         when {
             r.isSuccessful && body != null -> Result.success(body)
-            r.code() == 401 -> Result.failure(Exception("Sesi berakhir, silakan masuk lagi"))
+            r.code() == 401 -> {
+                store.clear()
+                SessionEvents.expired.tryEmit(Unit)
+                Result.failure(Exception("Sesi berakhir, silakan login lagi"))
+            }
             else -> Result.failure(Exception(errorOf(r)))
         }
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         Log.e("Repo", "$tag gagal: ${e.javaClass.simpleName} - ${e.message}", e)
         Result.failure(Exception("Tidak dapat terhubung ke server. Periksa koneksi."))
     }
 }
+// ===== AKHIR FILE =====

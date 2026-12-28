@@ -15,6 +15,7 @@ data class PostDto(
     val id: Int,
     val content: String,
     @SerializedName("image_url") val imageUrl: String?,
+    @SerializedName("author_photo") val authorPhoto: String?,
     @SerializedName("created_at") val createdAt: String,
     @SerializedName("updated_at") val updatedAt: String,
     @SerializedName("user_id") val userId: Int,
@@ -39,6 +40,7 @@ data class CommentDto(
     @SerializedName("user_id") val userId: Int,
     val author: String,
     val nickname: String?,
+    @SerializedName("author_photo") val authorPhoto: String?,
     val role: String
 )
 

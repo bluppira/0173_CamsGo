@@ -16,6 +16,7 @@ import com.example.projectakhir.data.local.TokenStore
 import com.example.projectakhir.data.remote.ApiService
 import com.example.projectakhir.data.remote.CommentRequest
 import com.example.projectakhir.data.remote.PostRequest
+import com.example.projectakhir.data.remote.ReportRequest
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -63,6 +64,13 @@ class PostRepository(api: ApiService, store: TokenStore) : BaseRepository(api, s
     suspend fun updateComment(id: Int, content: String) =
         call("UpdateComment") { api.updateComment(it, id, CommentRequest(content)) }
 
-    suspend fun deleteComment(id: Int) = call("DeleteComment") { api.deleteComment(it, id) }
+
+    // ----- Laporan ke admin -----
+    suspend fun reportPost(id: Int, reason: String) =
+        call("ReportPost") { api.report(it, ReportRequest(reason, postId = id)) }
+
+    suspend fun reportComment(id: Int, reason: String) =
+        call("ReportComment") { api.report(it, ReportRequest(reason, commentId = id)) }
+
 }
 // ===== AKHIR FILE =====

@@ -7,8 +7,9 @@
  *            dan to do list), supaya aturannya hanya ditulis sekali.
  *
  *  Isi:
- *   - emailError()    : cek email kampus (@mail.umy.ac.id), tanpa simbol
- *                       selain titik sebelum @
+ *   - emailError()    : cek email kampus (@umy.ac.id sesuai SRS, termasuk
+ *                       email mahasiswa @mail.umy.ac.id), tanpa simbol selain
+ *                       titik sebelum @
  *   - passwordError() : cek password hanya huruf dan angka, 6–64 karakter
  *   - wordCount()     : menghitung jumlah kata dalam teks
  *   - postError()     : cek isi post tidak kosong dan maksimal 500 kata
@@ -28,13 +29,13 @@ package com.example.projectakhir.util
 object Validators {
 
     // ----- Konstanta -----
-    const val DOMAIN = "mail.umy.ac.id"   // domain email kampus yang diizinkan
+    const val DOMAIN = "umy.ac.id"        // domain email kampus yang diizinkan
     const val MAX_POST_WORDS = 500        // batas jumlah kata dalam satu post
 
     // ----- Pola (regex) -----
     // Email: sebelum @ hanya huruf kecil/angka, boleh dipisah titik
     // (titik tidak boleh di awal, di akhir, atau dobel)
-    private val EMAIL = Regex("^[a-z0-9]+(\\.[a-z0-9]+)*@mail\\.umy\\.ac\\.id$")
+    private val EMAIL = Regex("^[a-z0-9]+(\\.[a-z0-9]+)*@(mail\\.)?umy\\.ac\\.id$")
 
     // Password: hanya huruf (besar/kecil) dan angka
     private val PASSWORD = Regex("^[A-Za-z0-9]+$")
@@ -49,7 +50,7 @@ object Validators {
         val e = input.trim().lowercase()
         return when {
             e.isEmpty() -> "Email wajib diisi"
-            !e.endsWith("@$DOMAIN") -> "Gunakan email kampus (@$DOMAIN)"
+            !e.endsWith("@$DOMAIN") && !e.endsWith("@mail.$DOMAIN") -> "Gunakan email kampus (@$DOMAIN)"
             !EMAIL.matches(e) -> "Sebelum @ hanya boleh huruf, angka, dan titik"
             else -> null
         }
