@@ -2,17 +2,19 @@
  * File    : MainScreen.kt
  * Package : com.example.projectakhir.ui.main
  * Fungsi  : Kerangka layar utama: bilah atas (judul CamsGo + notifikasi)
- *           dan bottom navigation empat tab.
- * Isi     : Tab Beranda (feed + cari), To Do List, Message, Profil.
+ *           dan bottom navigation empat menu sesuai SRS.
+ * Isi     : Beranda (tab Post dan To Do List), Message, Post (membuka form
+ *           buat post), dan Profile.
  *           Ikon lonceng menampilkan lencana jumlah notifikasi belum dibaca
- *           (REQ-NOTIF-1), diperbarui setiap 15 detik.
- *           Menu Pengaturan ada di titik tiga pada tab Profil (sesuai SRS).
+ *           (REQ-NOTIF-1), diperbarui setiap 15 detik; tidak tampil jika
+ *           notifikasi dimatikan di Pengaturan.
+ *           Menu Pengaturan ada di titik tiga pada Profile (sesuai SRS).
  */
 package com.example.projectakhir.ui.main
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
@@ -35,16 +37,16 @@ import com.example.projectakhir.ui.home.HomeScreen
 import com.example.projectakhir.ui.message.MessageScreen
 import com.example.projectakhir.ui.notification.NotificationViewModel
 import com.example.projectakhir.ui.profile.ProfileScreen
-import com.example.projectakhir.ui.todo.TodoScreen
+import com.example.projectakhir.ui.settings.SettingsViewModel
 import kotlinx.coroutines.delay
 
 private data class TabItem(val route: String, val label: String, val icon: ImageVector)
 
 private val tabs = listOf(
     TabItem("beranda", "Beranda", Icons.Filled.Home),
-    TabItem("todo", "To Do List", Icons.Filled.Checklist),
     TabItem("message", "Message", Icons.Filled.Email),
-    TabItem("profil", "Profil", Icons.Filled.Person)
+    TabItem("post", "Post", Icons.Filled.AddBox),        // membuka form buat post
+    TabItem("profil", "Profile", Icons.Filled.Person)
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -56,18 +58,22 @@ fun MainScreen(
     onCreateClick: () -> Unit,
     onEditClick: (Int) -> Unit,
     onAddTodo: () -> Unit,          // buka form tambah tugas
-    onEditTodo: (Int) -> Unit,      // buka form ubah tugas
-    onEditProfile: () -> Unit,      // buka halaman Ubah Profil
-    notifVm: NotificationViewModel = viewModel()
+    onEditTodo: (Int) -> Unit,      // buka Detail Tugas
+    onEditProfile: () -> Unit,      // buka halaman Edit Profil
+    onOpenChannel: (Int) -> Unit,   // buka chat channel mata kuliah
+    onOpenAdmin: () -> Unit,        // buka Panel Admin
+    notifVm: NotificationViewModel = viewModel(),
+    settingsVm: SettingsViewModel = viewModel()
 ) {
     val tabNav = rememberNavController()
     val backStack by tabNav.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
     val notif by notifVm.state.collectAsStateWithLifecycle()
+    val notifEnabled by settingsVm.notifEnabled.collectAsStateWithLifecycle()
 
     // Perbarui jumlah notifikasi belum dibaca saat layar tampil, lalu tiap 15 detik
-    LaunchedEffect(Unit) {
-        while (true) {
+    LaunchedEffect(notifEnabled) {
+        while (notifEnabled) {
             notifVm.loadUnread()
             delay(15_000)
         }
@@ -83,7 +89,7 @@ fun MainScreen(
                     IconButton(onClick = onOpenNotifications) {
                         BadgedBox(
                             badge = {
-                                if (notif.unread > 0) {
+                                if (notifEnabled && notif.unread > 0) {
                                     Badge { Text(if (notif.unread > 99) "99+" else "${notif.unread}") }
                                 }
                             }
@@ -100,7 +106,8 @@ fun MainScreen(
                     NavigationBarItem(
                         selected = currentRoute == tab.route,
                         onClick = {
-                            tabNav.navigate(tab.route) {
+                            if (tab.route == "post") onCreateClick()
+                            else tabNav.navigate(tab.route) {
                                 popUpTo(tabNav.graph.findStartDestination().id) { saveState = true }
                                 launchSingleTop = true
                                 restoreState = true
@@ -121,18 +128,19 @@ fun MainScreen(
             composable("beranda") {
                 HomeScreen(
                     onPostClick = onPostClick,
-                    onCreateClick = onCreateClick,
-                    onEditClick = onEditClick
+                    onEditClick = onEditClick,
+                    onAddTodo = onAddTodo,
+                    onOpenTodo = onEditTodo
                 )
             }
-            composable("todo") { TodoScreen(onAdd = onAddTodo, onEdit = onEditTodo) }
-            composable("message") { MessageScreen() }
+            composable("message") { MessageScreen(onOpenChannel = onOpenChannel) }
             composable("profil") {
                 ProfileScreen(
                     onOpenSettings = onOpenSettings,
                     onPostClick = onPostClick,
                     onEditClick = onEditClick,
-                    onEditProfile = onEditProfile
+                    onEditProfile = onEditProfile,
+                    onOpenAdmin = onOpenAdmin
                 )
             }
         }
