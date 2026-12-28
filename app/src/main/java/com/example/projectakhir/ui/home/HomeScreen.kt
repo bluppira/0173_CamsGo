@@ -4,10 +4,11 @@
  * Fungsi  : Tampilan Beranda dengan dua tab: Post (feed) dan To Do List.
  * Isi     : HomeScreen -> tab Post dan To Do List
  *           FeedTab    -> kolom cari (kata kunci, #hashtag, nama; REQ-POST-5),
- *                         feed post (REQ-POST-2), dialog hapus dan laporkan
- *           PostCard   -> kartu satu post: avatar, nama, lencana peran
- *                         (Dosen/Admin), @nickname, waktu, isi, gambar,
- *                         hashtag, komentar, like, menu ubah/hapus/laporkan
+ *                         feed post (REQ-POST-2), tombol bulat + buat post,
+ *                         dialog hapus dan laporkan
+ *           PostCard   -> satu post: avatar di kiri; nama, @nickname, lencana
+ *                         peran, waktu, isi, gambar, hashtag, komentar, dan
+ *                         like di kanan; menu ubah/hapus/laporkan; garis pemisah
  *           InitialAvatar -> foto profil, atau inisial jika belum ada foto
  */
 package com.example.projectakhir.ui.home
@@ -20,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -33,8 +35,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -51,8 +57,9 @@ import com.example.projectakhir.util.PhotoStore
 fun HomeScreen(
     onPostClick: (Int) -> Unit,
     onEditClick: (Int) -> Unit,
-    onAddTodo: () -> Unit,
-    onOpenTodo: (Int) -> Unit
+    onCreateClick: () -> Unit,          // buka form buat post
+    onAddTodo: () -> Unit,              // buka form tambah tugas
+    onOpenTodo: (Int) -> Unit           // buka Detail Tugas
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }   // 0 = Post, 1 = To Do List
     Column(Modifier.fillMaxSize()) {
@@ -60,16 +67,17 @@ fun HomeScreen(
             Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Post") })
             Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("To Do List") })
         }
-        if (tab == 0) FeedTab(onPostClick, onEditClick)
+        if (tab == 0) FeedTab(onPostClick, onEditClick, onCreateClick)
         else TodoScreen(onAdd = onAddTodo, onEdit = onOpenTodo)
     }
 }
 
-// ===== TAB POST: kolom cari + feed terbaru =====
+// ===== TAB POST: kolom cari, feed terbaru, dan tombol + =====
 @Composable
 private fun FeedTab(
     onPostClick: (Int) -> Unit,
     onEditClick: (Int) -> Unit,
+    onCreateClick: () -> Unit,
     vm: PostViewModel = viewModel()
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -133,11 +141,17 @@ private fun FeedTab(
                         )
 
                     else -> LazyColumn(
-                        contentPadding = PaddingValues(start = 12.dp, top = 4.dp, end = 12.dp, bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        contentPadding = PaddingValues(bottom = 96.dp),   // ruang untuk tombol +
+                        modifier = Modifier.fillMaxSize()
                     ) {
                         state.error?.let { msg ->
-                            item { Text(msg, color = MaterialTheme.colorScheme.error) }
+                            item {
+                                Text(
+                                    msg,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                )
+                            }
                         }
                         items(state.posts, key = { it.id }) { post ->
                             val isOwner = post.userId == state.meId
@@ -149,12 +163,24 @@ private fun FeedTab(
                                 canDelete = isOwner || state.isAdmin,
                                 onEdit = { onEditClick(post.id) },
                                 onDelete = { toDelete = post },
-                                onReport = if (isOwner) null else ({ toReport = post })
+                                onReport = if (isOwner) null else ({ toReport = post }),
+                                sidePadding = 16.dp
                             )
                         }
                     }
                 }
             }
+        }
+
+        // ----- Tombol + buat post -----
+        FloatingActionButton(
+            onClick = onCreateClick,
+            shape = CircleShape,
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = "Buat post", modifier = Modifier.size(28.dp))
         }
     }
 
@@ -229,7 +255,7 @@ fun InitialAvatar(name: String, size: Int = 44, photoUrl: String? = null) {
     }
 }
 
-// ===== KARTU SATU POST (Beranda, Profil, Detail Post) =====
+// ===== SATU POST (Beranda, Profil, Detail Post) =====
 @Composable
 fun PostCard(
     post: PostUi,
@@ -239,117 +265,127 @@ fun PostCard(
     canDelete: Boolean = false,
     onEdit: () -> Unit = {},
     onDelete: () -> Unit = {},
-    onReport: (() -> Unit)? = null      // null = menu Laporkan tidak tampil
+    onReport: (() -> Unit)? = null,     // null = menu Laporkan tidak tampil
+    sidePadding: Dp = 4.dp              // jarak kiri dan kanan
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    val gray = MaterialTheme.colorScheme.onSurfaceVariant
 
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable { onClick() },
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
-        Column(Modifier.padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().clickable { onClick() }) {
+        Row(Modifier.padding(start = sidePadding, end = sidePadding, top = 12.dp)) {
 
-            // Baris atas: avatar, nama + lencana, @nickname • waktu, menu
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                InitialAvatar(post.author, photoUrl = post.authorPhoto)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+            // ----- Kiri: foto profil -----
+            InitialAvatar(post.author, photoUrl = post.authorPhoto)
+            Spacer(Modifier.width(12.dp))
+
+            // ----- Kanan: nama, isi, gambar, komentar, dan like -----
+            Column(Modifier.weight(1f)) {
+
+                // Nama @nickname, lencana peran, waktu, dan menu
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            post.author,
-                            fontWeight = FontWeight.SemiBold,
+                            buildAnnotatedString {
+                                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(post.author) }
+                                if (post.nickname.isNotBlank()) {
+                                    withStyle(SpanStyle(color = gray)) { append(" @${post.nickname}") }
+                                }
+                            },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        Spacer(Modifier.width(6.dp))
+                        if (post.role != "Mahasiswa") Spacer(Modifier.width(6.dp))
                         RoleBadge(post.role)
+                        Text(
+                            " · ${post.time}" + if (post.edited) " · diubah" else "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = gray,
+                            maxLines = 1
+                        )
                     }
+                    if (canEdit || canDelete || onReport != null) {
+                        Box {
+                            IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(28.dp)) {
+                                Icon(
+                                    Icons.Filled.MoreHoriz,
+                                    contentDescription = "Opsi post",
+                                    tint = gray,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                if (canEdit) DropdownMenuItem(
+                                    text = { Text("Ubah") },
+                                    onClick = { menuOpen = false; onEdit() }
+                                )
+                                if (canDelete) DropdownMenuItem(
+                                    text = { Text("Hapus") },
+                                    onClick = { menuOpen = false; onDelete() }
+                                )
+                                if (onReport != null) DropdownMenuItem(
+                                    text = { Text("Laporkan") },
+                                    onClick = { menuOpen = false; onReport() }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Isi post
+                Spacer(Modifier.height(2.dp))
+                Text(post.content, style = MaterialTheme.typography.bodyLarge)
+
+                // Hashtag
+                if (post.hashtags.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
                     Text(
-                        (if (post.nickname.isNotBlank()) "@${post.nickname} • " else "") +
-                                post.time + if (post.edited) " • diubah" else "",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        post.hashtags.joinToString(" ") { "#$it" },
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelLarge
                     )
                 }
-                if (canEdit || canDelete || onReport != null) {
-                    Box {
-                        IconButton(onClick = { menuOpen = true }) {
-                            Icon(Icons.Filled.MoreHoriz, contentDescription = "Opsi post")
-                        }
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            if (canEdit) DropdownMenuItem(
-                                text = { Text("Ubah") },
-                                onClick = { menuOpen = false; onEdit() }
-                            )
-                            if (canDelete) DropdownMenuItem(
-                                text = { Text("Hapus") },
-                                onClick = { menuOpen = false; onDelete() }
-                            )
-                            if (onReport != null) DropdownMenuItem(
-                                text = { Text("Laporkan") },
-                                onClick = { menuOpen = false; onReport() }
-                            )
-                        }
-                    }
+
+                // Gambar lampiran (jika ada)
+                post.imageUrl?.let { url ->
+                    Spacer(Modifier.height(10.dp))
+                    AsyncImage(
+                        model = MediaUrl.of(url),
+                        contentDescription = "Gambar post",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                    )
                 }
-            }
 
-            // Isi post
-            Spacer(Modifier.height(10.dp))
-            Text(post.content, style = MaterialTheme.typography.bodyLarge)
-
-            // Gambar lampiran (jika ada)
-            post.imageUrl?.let { url ->
-                Spacer(Modifier.height(10.dp))
-                AsyncImage(
-                    model = MediaUrl.of(url),
-                    contentDescription = "Gambar post",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                )
-            }
-
-            // Hashtag
-            if (post.hashtags.isNotEmpty()) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    post.hashtags.joinToString(" ") { "#$it" },
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.labelLarge
-                )
-            }
-
-            // Komentar dan like
-            Spacer(Modifier.height(4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Outlined.ChatBubbleOutline,
-                    contentDescription = "Komentar",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text("${post.comments}", style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.width(20.dp))
-                IconButton(onClick = onLike, modifier = Modifier.size(36.dp)) {
+                // Komentar dan like
+                Row(
+                    Modifier.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Icon(
-                        if (post.liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                        contentDescription = "Suka",
-                        tint = if (post.liked) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        Icons.Outlined.ChatBubbleOutline,
+                        contentDescription = "Komentar",
+                        tint = gray,
                         modifier = Modifier.size(20.dp)
                     )
+                    Spacer(Modifier.width(6.dp))
+                    Text("${post.comments}", style = MaterialTheme.typography.bodySmall, color = gray)
+                    Spacer(Modifier.width(48.dp))
+                    IconButton(onClick = onLike, modifier = Modifier.size(36.dp)) {
+                        Icon(
+                            if (post.liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                            contentDescription = "Suka",
+                            tint = if (post.liked) MaterialTheme.colorScheme.error else gray,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Text("${post.likes}", style = MaterialTheme.typography.bodySmall, color = gray)
                 }
-                Text("${post.likes}", style = MaterialTheme.typography.bodySmall)
             }
         }
+        HorizontalDivider()
     }
 }
 // ===== AKHIR FILE =====
