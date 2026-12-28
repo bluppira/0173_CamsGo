@@ -20,7 +20,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -71,11 +70,7 @@ fun UserProfileScreen(
             item {
                 Box(Modifier.fillMaxWidth().height(150.dp)) {
                     Box(
-                        Modifier.fillMaxWidth().height(110.dp).background(
-                            Brush.horizontalGradient(
-                                listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary)
-                            )
-                        )
+                        Modifier.fillMaxWidth().height(110.dp).background(MaterialTheme.colorScheme.primaryContainer)
                     )
                     Box(
                         Modifier.padding(start = 16.dp).align(Alignment.BottomStart)

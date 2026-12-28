@@ -23,7 +23,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -65,11 +64,7 @@ fun ProfileScreen(
             Box(Modifier.fillMaxWidth()) {
                 // Sampul
                 Box(
-                    Modifier.fillMaxWidth().height(120.dp).background(
-                        Brush.horizontalGradient(
-                            listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary)
-                        )
-                    )
+                    Modifier.fillMaxWidth().height(120.dp).background(MaterialTheme.colorScheme.primaryContainer)
                 )
                 // Titik tiga kanan atas -> Pengaturan (dan Panel Admin untuk admin)
                 Box(Modifier.align(Alignment.TopEnd).padding(4.dp)) {
@@ -77,7 +72,7 @@ fun ProfileScreen(
                         Icon(
                             Icons.Filled.MoreVert,
                             contentDescription = "Menu",
-                            tint = MaterialTheme.colorScheme.onPrimary
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {

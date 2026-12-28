@@ -295,9 +295,9 @@ private fun MessageBubble(
                         )
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!mine) Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        if (mine) "Kamu" else m.sender,
+                        m.sender,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.primary
