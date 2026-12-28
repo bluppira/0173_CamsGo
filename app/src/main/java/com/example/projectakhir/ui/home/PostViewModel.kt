@@ -9,6 +9,7 @@
  *                      gambar lampiran), resetForm()
  *           Komentar : loadComments(), sendComment() (tambah/ubah),
  *                      deleteComment(), clearCommentError()
+ *           Laporan  : reportPost(), reportComment(), clearInfo()
  */
 package com.example.projectakhir.ui.home
 
@@ -44,7 +45,8 @@ data class PostUi(
     val comments: Int,
     val liked: Boolean,
     val edited: Boolean,
-    val imageUrl: String? = null   // path gambar lampiran, contoh "/uploads/post_5.jpg"
+    val imageUrl: String? = null,  // path gambar lampiran, contoh "/uploads/post_5.jpg"
+    val authorPhoto: String? = null
 )
 
 // ----- Data komentar untuk tampilan -----
@@ -56,7 +58,8 @@ data class CommentUi(
     val role: String,
     val time: String,
     val content: String,
-    val edited: Boolean
+    val edited: Boolean,
+    val authorPhoto: String? = null
 )
 
 fun roleLabel(role: String) = when (role) {
@@ -78,7 +81,8 @@ private fun PostDto.toUi() = PostUi(
     comments = comments,
     liked = liked,
     edited = updatedAt != createdAt,
-    imageUrl = imageUrl
+    imageUrl = imageUrl,
+    authorPhoto = authorPhoto
 )
 
 private fun CommentDto.toUi() = CommentUi(
@@ -89,7 +93,8 @@ private fun CommentDto.toUi() = CommentUi(
     role = roleLabel(role),
     time = TimeFormat.relative(createdAt),
     content = content,
-    edited = updatedAt != createdAt
+    edited = updatedAt != createdAt,
+    authorPhoto = authorPhoto
 )
 
 // ----- State layar -----
@@ -104,7 +109,8 @@ data class PostUiState(
     val saved: Boolean = false,
     val comments: List<CommentUi> = emptyList(),   // komentar pada post yang dibuka
     val sendingComment: Boolean = false,
-    val commentError: String? = null
+    val commentError: String? = null,
+    val info: String? = null                       // pesan singkat (toast)
 ) {
     val meId: Int? get() = me?.id
     val isAdmin: Boolean get() = me?.role == "ADMIN"
@@ -120,6 +126,7 @@ class PostViewModel(app: Application) : AndroidViewModel(app) {
     private var lastQuery: String? = null
     private var lastMine = false
     private var loadJob: Job? = null
+    private var createdId: Int? = null   // post baru yang teksnya sudah tersimpan
 
     init {
         loadMe()
@@ -199,10 +206,14 @@ class PostViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             _state.update { it.copy(saving = true, formError = null) }
-            val result = if (postId == null) repo.create(content.trim())
-            else repo.update(postId, content.trim())
+            // Jika teks sudah tersimpan tetapi gambar gagal, percobaan berikutnya
+            // memperbarui post yang sama supaya post tidak dobel
+            val targetId = postId ?: createdId
+            val result = if (targetId == null) repo.create(content.trim())
+            else repo.update(targetId, content.trim())
             result.fold(
                 onSuccess = { post ->
+                    if (postId == null) createdId = post.id
                     // Setelah teks tersimpan, urus gambarnya
                     val imageResult = when {
                         image != null -> repo.uploadImage(post.id, image)
@@ -218,6 +229,7 @@ class PostViewModel(app: Application) : AndroidViewModel(app) {
                             )
                         }
                     } else {
+                        createdId = null
                         _state.update { it.copy(saving = false, saved = true) }
                     }
                 },
@@ -286,6 +298,25 @@ class PostViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearCommentError() {
         _state.update { it.copy(commentError = null) }
+    }
+
+    // ===================== LAPORAN =====================
+    fun reportPost(id: Int, reason: String) = report { repo.reportPost(id, reason) }
+
+    fun reportComment(id: Int, reason: String) = report { repo.reportComment(id, reason) }
+
+    private fun report(block: suspend () -> Result<Any>) {
+        viewModelScope.launch {
+            val message = block().fold(
+                onSuccess = { "Laporan terkirim ke admin" },
+                onFailure = { it.message ?: "Laporan gagal dikirim" }
+            )
+            _state.update { it.copy(info = message) }
+        }
+    }
+
+    fun clearInfo() {
+        _state.update { it.copy(info = null) }
     }
 }
 // ===== AKHIR FILE =====

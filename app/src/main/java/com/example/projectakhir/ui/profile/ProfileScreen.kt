@@ -2,15 +2,14 @@
  * File    : ProfileScreen.kt
  * Package : com.example.projectakhir.ui.profile
  * Fungsi  : Tab Profil: data pengguna yang login dan post miliknya.
- * Isi     : Titik tiga kiri atas -> menu Pengaturan (sesuai SRS);
- *           sampul, foto (inisial), nama, lencana peran, @nickname, email,
- *           bio, jumlah post, tombol Ubah Profil, dan daftar "Post Saya"
+ * Isi     : Titik tiga kanan atas -> Pengaturan (sesuai SRS), dan Panel
+ *           Admin khusus peran ADMIN; sampul, foto, nama, lencana peran, @nickname, email,
+ *           bio, jumlah post, tombol Edit Profil, dan daftar "Post Saya"
  *           (bisa diubah/dihapus).
  */
 package com.example.projectakhir.ui.profile
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -29,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.projectakhir.ui.home.DeletePostDialog
+import com.example.projectakhir.ui.home.InitialAvatar
 import com.example.projectakhir.ui.home.PostCard
 import com.example.projectakhir.ui.home.PostUi
 import com.example.projectakhir.ui.home.PostViewModel
@@ -41,6 +41,7 @@ fun ProfileScreen(
     onPostClick: (Int) -> Unit = {},
     onEditClick: (Int) -> Unit = {},
     onEditProfile: () -> Unit = {},
+    onOpenAdmin: () -> Unit = {},
     vm: PostViewModel = viewModel()
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -69,8 +70,8 @@ fun ProfileScreen(
                         )
                     )
                 )
-                // Titik tiga kiri atas -> Pengaturan
-                Box(Modifier.padding(4.dp)) {
+                // Titik tiga kanan atas -> Pengaturan (dan Panel Admin untuk admin)
+                Box(Modifier.align(Alignment.TopEnd).padding(4.dp)) {
                     IconButton(onClick = { menuOpen = true }) {
                         Icon(
                             Icons.Filled.MoreVert,
@@ -83,29 +84,24 @@ fun ProfileScreen(
                             text = { Text("Pengaturan") },
                             onClick = { menuOpen = false; onOpenSettings() }
                         )
+                        if (state.isAdmin) DropdownMenuItem(
+                            text = { Text("Panel Admin") },
+                            onClick = { menuOpen = false; onOpenAdmin() }
+                        )
                     }
                 }
-                // Foto profil (inisial) menumpuk di bawah sampul
+                // Foto profil menumpuk di bawah sampul
                 Box(
-                    Modifier
-                        .padding(start = 16.dp, top = 76.dp)
-                        .size(88.dp)
-                        .clip(CircleShape)
-                        .border(4.dp, MaterialTheme.colorScheme.surface, CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
+                    Modifier.padding(start = 16.dp, top = 76.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface).padding(4.dp)
                 ) {
-                    Text(
-                        me?.nama?.firstOrNull()?.uppercase() ?: "?",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold
-                    )
+                    InitialAvatar(me?.nama ?: "?", size = 80, photoUrl = me?.photoUrl)
                 }
-                // Tombol ubah profil di kanan
+                // Tombol edit profil di kanan
                 OutlinedButton(
                     onClick = onEditProfile,
                     modifier = Modifier.align(Alignment.TopEnd).padding(top = 128.dp, end = 16.dp)
-                ) { Text("Ubah Profil") }
+                ) { Text("Edit Profil") }
             }
         }
 
@@ -190,3 +186,4 @@ fun ProfileScreen(
         )
     }
 }
+// ===== AKHIR FILE =====

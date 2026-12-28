@@ -1,12 +1,14 @@
 /*
  * File    : HomeScreen.kt
  * Package : com.example.projectakhir.ui.home
- * Fungsi  : Tampilan Beranda: kolom pencarian + feed post terbaru.
- * Isi     : HomeScreen -> kolom cari (kata kunci, #hashtag, nama; REQ-POST-5),
- *                         feed post (REQ-POST-2), tombol + buat post, dialog hapus
+ * Fungsi  : Tampilan Beranda dengan dua tab: Post (feed) dan To Do List.
+ * Isi     : HomeScreen -> tab Post dan To Do List
+ *           FeedTab    -> kolom cari (kata kunci, #hashtag, nama; REQ-POST-5),
+ *                         feed post (REQ-POST-2), dialog hapus dan laporkan
  *           PostCard   -> kartu satu post: avatar, nama, lencana peran
- *                         (Dosen/Admin), @nickname, waktu, isi, hashtag,
- *                         komentar, like, dan menu ubah/hapus
+ *                         (Dosen/Admin), @nickname, waktu, isi, gambar,
+ *                         hashtag, komentar, like, menu ubah/hapus/laporkan
+ *           InitialAvatar -> foto profil, atau inisial jika belum ada foto
  */
 package com.example.projectakhir.ui.home
 
@@ -19,7 +21,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Search
@@ -31,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,18 +41,42 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
+import com.example.projectakhir.ui.components.InfoToast
+import com.example.projectakhir.ui.components.ReportDialog
+import com.example.projectakhir.ui.todo.TodoScreen
 import com.example.projectakhir.util.MediaUrl
+import com.example.projectakhir.util.PhotoStore
 
 @Composable
 fun HomeScreen(
-    onPostClick: (Int) -> Unit = {},
-    onCreateClick: () -> Unit = {},
-    onEditClick: (Int) -> Unit = {},
+    onPostClick: (Int) -> Unit,
+    onEditClick: (Int) -> Unit,
+    onAddTodo: () -> Unit,
+    onOpenTodo: (Int) -> Unit
+) {
+    var tab by rememberSaveable { mutableIntStateOf(0) }   // 0 = Post, 1 = To Do List
+    Column(Modifier.fillMaxSize()) {
+        TabRow(selectedTabIndex = tab) {
+            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Post") })
+            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("To Do List") })
+        }
+        if (tab == 0) FeedTab(onPostClick, onEditClick)
+        else TodoScreen(onAdd = onAddTodo, onEdit = onOpenTodo)
+    }
+}
+
+// ===== TAB POST: kolom cari + feed terbaru =====
+@Composable
+private fun FeedTab(
+    onPostClick: (Int) -> Unit,
+    onEditClick: (Int) -> Unit,
     vm: PostViewModel = viewModel()
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var toDelete by remember { mutableStateOf<PostUi?>(null) }
+    var toReport by remember { mutableStateOf<PostUi?>(null) }
+    InfoToast(state.info) { vm.clearInfo() }
 
     // Muat feed saat Beranda tampil; jika sedang mencari, tunggu 0,4 detik setelah berhenti mengetik
     LaunchedEffect(query) {
@@ -107,7 +133,7 @@ fun HomeScreen(
                         )
 
                     else -> LazyColumn(
-                        contentPadding = PaddingValues(start = 12.dp, top = 4.dp, end = 12.dp, bottom = 88.dp),
+                        contentPadding = PaddingValues(start = 12.dp, top = 4.dp, end = 12.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         state.error?.let { msg ->
@@ -122,23 +148,13 @@ fun HomeScreen(
                                 canEdit = isOwner,
                                 canDelete = isOwner || state.isAdmin,
                                 onEdit = { onEditClick(post.id) },
-                                onDelete = { toDelete = post }
+                                onDelete = { toDelete = post },
+                                onReport = if (isOwner) null else ({ toReport = post })
                             )
                         }
                     }
                 }
             }
-        }
-
-        // Tombol tulis post
-        FloatingActionButton(
-            onClick = onCreateClick,
-            shape = CircleShape,
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
-        ) {
-            Icon(Icons.Filled.Edit, contentDescription = "Buat post")
         }
     }
 
@@ -147,6 +163,14 @@ fun HomeScreen(
         DeletePostDialog(
             onConfirm = { vm.delete(post.id); toDelete = null },
             onDismiss = { toDelete = null }
+        )
+    }
+    // Dialog laporkan post
+    toReport?.let { post ->
+        ReportDialog(
+            target = "post",
+            onSend = { reason -> vm.reportPost(post.id, reason); toReport = null },
+            onDismiss = { toReport = null }
         )
     }
 }
@@ -181,9 +205,10 @@ fun RoleBadge(role: String) {
     }
 }
 
-// ===== Avatar bulat berisi huruf pertama nama =====
+// ===== Avatar bulat: foto profil, atau huruf pertama nama =====
 @Composable
-fun InitialAvatar(name: String, size: Int = 44) {
+fun InitialAvatar(name: String, size: Int = 44, photoUrl: String? = null) {
+    val context = LocalContext.current
     Box(
         Modifier.size(size.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
         contentAlignment = Alignment.Center
@@ -193,6 +218,14 @@ fun InitialAvatar(name: String, size: Int = 44) {
             color = MaterialTheme.colorScheme.onPrimary,
             fontWeight = FontWeight.Bold
         )
+        if (photoUrl != null) {
+            AsyncImage(
+                model = remember(photoUrl) { PhotoStore.model(context, photoUrl) },
+                contentDescription = "Foto $name",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
     }
 }
 
@@ -205,7 +238,8 @@ fun PostCard(
     canEdit: Boolean = false,
     canDelete: Boolean = false,
     onEdit: () -> Unit = {},
-    onDelete: () -> Unit = {}
+    onDelete: () -> Unit = {},
+    onReport: (() -> Unit)? = null      // null = menu Laporkan tidak tampil
 ) {
     var menuOpen by remember { mutableStateOf(false) }
 
@@ -219,7 +253,7 @@ fun PostCard(
 
             // Baris atas: avatar, nama + lencana, @nickname • waktu, menu
             Row(verticalAlignment = Alignment.CenterVertically) {
-                InitialAvatar(post.author)
+                InitialAvatar(post.author, photoUrl = post.authorPhoto)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -242,7 +276,7 @@ fun PostCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (canEdit || canDelete) {
+                if (canEdit || canDelete || onReport != null) {
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
                             Icon(Icons.Filled.MoreHoriz, contentDescription = "Opsi post")
@@ -255,6 +289,10 @@ fun PostCard(
                             if (canDelete) DropdownMenuItem(
                                 text = { Text("Hapus") },
                                 onClick = { menuOpen = false; onDelete() }
+                            )
+                            if (onReport != null) DropdownMenuItem(
+                                text = { Text("Laporkan") },
+                                onClick = { menuOpen = false; onReport() }
                             )
                         }
                     }
@@ -314,3 +352,4 @@ fun PostCard(
         }
     }
 }
+// ===== AKHIR FILE =====

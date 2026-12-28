@@ -1,9 +1,10 @@
 /*
  * File    : EditProfileViewModel.kt
  * Package : com.example.projectakhir.ui.profile
- * Fungsi  : State halaman Ubah Profil (REQ-PROF-1).
+ * Fungsi  : State halaman Edit Profil (REQ-PROF-1).
  * Isi     : load() -> ambil data diri
- *           save() -> validasi lalu simpan nama panggilan dan bio
+ *           save() -> validasi lalu simpan nama panggilan, bio, dan foto
+ *                     (foto juga disimpan sebagai file lokal, PhotoStore)
  *           nicknameError() -> aturan nama panggilan: 3–30 karakter,
  *           huruf kecil/angka, boleh dipisah titik
  */
@@ -16,6 +17,7 @@ import com.example.projectakhir.data.local.TokenStore
 import com.example.projectakhir.data.remote.ApiClient
 import com.example.projectakhir.data.remote.MeDto
 import com.example.projectakhir.data.repository.UserRepository
+import com.example.projectakhir.util.PhotoStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -59,7 +61,8 @@ class EditProfileViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun save(nickname: String, bio: String) {
+    // photo = foto baru (JPEG) yang dipilih, null jika foto tidak diganti
+    fun save(nickname: String, bio: String, photo: ByteArray?) {
         val err = nicknameError(nickname)
             ?: if (bio.trim().length > MAX_BIO) "Bio maksimal $MAX_BIO karakter" else null
         if (err != null) {
@@ -68,7 +71,13 @@ class EditProfileViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             _state.update { it.copy(saving = true, error = null) }
-            repo.updateMe(nickname.trim().lowercase(), bio.trim().ifBlank { null }).fold(
+            var result = repo.updateMe(nickname.trim().lowercase(), bio.trim().ifBlank { null })
+            if (result.isSuccess && photo != null) {
+                result = repo.uploadPhoto(photo).onSuccess { me ->
+                    me.photoUrl?.let { PhotoStore.save(getApplication(), it, photo) }
+                }
+            }
+            result.fold(
                 onSuccess = { me -> _state.update { it.copy(saving = false, saved = true, me = me) } },
                 onFailure = { e -> _state.update { it.copy(saving = false, error = e.message) } }
             )

@@ -81,7 +81,7 @@ fun UserProfileScreen(
                         Modifier.padding(start = 16.dp).align(Alignment.BottomStart)
                             .clip(CircleShape).background(MaterialTheme.colorScheme.surface).padding(4.dp)
                     ) {
-                        InitialAvatar(p.nama, size = 80)
+                        InitialAvatar(p.nama, size = 80, photoUrl = p.photoUrl)
                     }
                 }
             }

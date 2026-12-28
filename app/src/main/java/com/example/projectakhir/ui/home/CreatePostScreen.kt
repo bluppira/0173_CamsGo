@@ -162,7 +162,7 @@ fun CreatePostScreen(
                 Modifier.weight(1f).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.Top
             ) {
-                InitialAvatar(state.me?.nama ?: "?", size = 44)
+                InitialAvatar(state.me?.nama ?: "?", size = 44, photoUrl = state.me?.photoUrl)
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                     TextField(
                         value = text,

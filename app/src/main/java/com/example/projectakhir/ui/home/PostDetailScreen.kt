@@ -5,8 +5,9 @@
  * Isi     : Post dari server (bisa di-like), tombol cari komentar,
  *           daftar komentar (CommentItem): ketuk foto/nama -> buka profil
  *           penulis, tombol Balas (mengisi @nickname), menu Ubah (pemilik) /
- *           Hapus (pemilik atau admin), dialog hapus, dan kolom tulis komentar
- *           (mode tambah, balas, atau ubah).
+ *           Hapus (pemilik atau admin) / Laporkan, dialog hapus, dan kolom
+ *           tulis komentar (mode tambah, balas, atau ubah).
+ *           Admin dapat menghapus post yang melanggar dari halaman ini.
  */
 package com.example.projectakhir.ui.home
 
@@ -41,6 +42,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.projectakhir.ui.components.InfoToast
+import com.example.projectakhir.ui.components.ReportDialog
 import kotlinx.coroutines.delay
 
 // Pola sebutan nama, contoh @safira.dwi.ft24
@@ -72,10 +75,15 @@ fun PostDetailScreen(
     var editingId by remember { mutableStateOf<Int?>(null) }     // komentar yang sedang diubah
     var replyTo by remember { mutableStateOf<String?>(null) }    // @nickname yang sedang dibalas
     var deleteId by remember { mutableStateOf<Int?>(null) }      // komentar yang akan dihapus
+    var deletePost by remember { mutableStateOf(false) }         // dialog hapus post
+    var reportPost by remember { mutableStateOf(false) }         // dialog laporkan post
+    var reportId by remember { mutableStateOf<Int?>(null) }      // komentar yang dilaporkan
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     val inputFocus = remember { FocusRequester() }
     var focusTick by remember { mutableIntStateOf(0) }           // pemicu fokus ke kolom komentar
+
+    InfoToast(state.info) { vm.clearInfo() }
 
     fun clearInput() {
         input = TextFieldValue("")
@@ -152,7 +160,17 @@ fun PostDetailScreen(
                 contentPadding = PaddingValues(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                item { PostCard(post = post, onClick = {}, onLike = { vm.toggleLike(post.id) }) }
+                item {
+                    val isOwner = post.userId == state.meId
+                    PostCard(
+                        post = post,
+                        onClick = {},
+                        onLike = { vm.toggleLike(post.id) },
+                        canDelete = isOwner || state.isAdmin,
+                        onDelete = { deletePost = true },
+                        onReport = if (isOwner) null else ({ reportPost = true })
+                    )
+                }
                 item {
                     Text(
                         if (query.isBlank()) "Komentar (${state.comments.size})"
@@ -190,7 +208,8 @@ fun PostDetailScreen(
                             input = TextFieldValue(c.content, selection = TextRange(c.content.length))
                             focusTick++
                         },
-                        onDelete = { deleteId = c.id }
+                        onDelete = { deleteId = c.id },
+                        onReport = { reportId = c.id }
                     )
                 }
             }
@@ -233,7 +252,7 @@ fun PostDetailScreen(
                 Modifier.fillMaxWidth().padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                InitialAvatar(state.me?.nama ?: "?", size = 36)
+                InitialAvatar(state.me?.nama ?: "?", size = 36, photoUrl = state.me?.photoUrl)
                 Spacer(Modifier.width(8.dp))
                 OutlinedTextField(
                     value = input,
@@ -283,6 +302,26 @@ fun PostDetailScreen(
             dismissButton = { TextButton(onClick = { deleteId = null }) { Text("Batal") } }
         )
     }
+
+    // Hapus post, lalu kembali ke halaman sebelumnya
+    if (deletePost) DeletePostDialog(
+        onConfirm = { deletePost = false; vm.delete(postId) { onBack() } },
+        onDismiss = { deletePost = false }
+    )
+
+    // Laporkan post atau komentar ke admin
+    if (reportPost) ReportDialog(
+        target = "post",
+        onSend = { reason -> vm.reportPost(postId, reason); reportPost = false },
+        onDismiss = { reportPost = false }
+    )
+    reportId?.let { id ->
+        ReportDialog(
+            target = "komentar",
+            onSend = { reason -> vm.reportComment(id, reason); reportId = null },
+            onDismiss = { reportId = null }
+        )
+    }
 }
 
 // ===== Satu baris komentar =====
@@ -294,7 +333,8 @@ private fun CommentItem(
     onOpenProfile: () -> Unit,
     onReply: () -> Unit,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onReport: () -> Unit
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val primary = MaterialTheme.colorScheme.primary
@@ -302,7 +342,7 @@ private fun CommentItem(
     Row(Modifier.fillMaxWidth().padding(top = 6.dp, start = 4.dp, end = 4.dp)) {
         // Foto penulis: ketuk untuk membuka profilnya
         Box(Modifier.clip(CircleShape).clickable { onOpenProfile() }) {
-            InitialAvatar(comment.author, size = 36)
+            InitialAvatar(comment.author, size = 36, photoUrl = comment.authorPhoto)
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
@@ -340,21 +380,23 @@ private fun CommentItem(
                 )
             }
         }
-        if (canEdit || canDelete) {
-            Box {
-                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Filled.MoreHoriz, "Menu komentar")
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    if (canEdit) DropdownMenuItem(
-                        text = { Text("Ubah") },
-                        onClick = { menuOpen = false; onEdit() }
-                    )
-                    if (canDelete) DropdownMenuItem(
-                        text = { Text("Hapus", color = MaterialTheme.colorScheme.error) },
-                        onClick = { menuOpen = false; onDelete() }
-                    )
-                }
+        Box {
+            IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Filled.MoreHoriz, "Menu komentar")
+            }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                if (canEdit) DropdownMenuItem(
+                    text = { Text("Ubah") },
+                    onClick = { menuOpen = false; onEdit() }
+                )
+                if (canDelete) DropdownMenuItem(
+                    text = { Text("Hapus", color = MaterialTheme.colorScheme.error) },
+                    onClick = { menuOpen = false; onDelete() }
+                )
+                if (!canEdit) DropdownMenuItem(
+                    text = { Text("Laporkan") },
+                    onClick = { menuOpen = false; onReport() }
+                )
             }
         }
     }
