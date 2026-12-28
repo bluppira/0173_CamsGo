@@ -4,7 +4,8 @@
  * Fungsi  : State Panel Admin dan halaman Anggota Channel (REQ-ROLE-3, REQ-MSG-1).
  * Isi     : Pengguna : loadUsers() (lihat, cari, filter peran), setActive()
  *           Channel  : loadChannels(), saveChannel() (tambah/ubah), deleteChannel()
- *           Anggota  : loadMembers(), addMember(), removeMember()
+ *           Anggota  : loadMembers(), searchUsers() (saran saat mengetik),
+ *                      addMember(), removeMember()
  */
 package com.example.projectakhir.ui.admin
 
@@ -21,8 +22,8 @@ import com.example.projectakhir.data.remote.MemberDto
 import com.example.projectakhir.data.repository.AdminRepository
 import com.example.projectakhir.data.repository.ChannelRepository
 import com.example.projectakhir.data.repository.UserRepository
-import com.example.projectakhir.util.Validators
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,6 +36,8 @@ data class AdminUiState(
     val channels: List<ChannelDto> = emptyList(),
     val channel: ChannelDto? = null,             // channel yang anggotanya dibuka
     val members: List<MemberDto> = emptyList(),
+    val suggestions: List<AdminUserDto>? = null, // hasil cari calon anggota, null = belum mencari
+    val adding: Boolean = false,                 // sedang menambahkan anggota
     val loading: Boolean = false,
     val error: String? = null,
     val formError: String? = null,               // error di dialog/form
@@ -54,6 +57,7 @@ class AdminViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<AdminUiState> = _state.asStateFlow()
 
     private var loadJob: Job? = null
+    private var searchJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -145,19 +149,38 @@ class AdminViewModel(app: Application) : AndroidViewModel(app) {
         load { channelRepo.members(channelId).map { list -> { copy(members = list) } } }
     }
 
-    fun addMember(channelId: Int, email: String, onDone: () -> Unit) {
-        val err = Validators.emailError(email)
-        if (err != null) {
-            _state.update { it.copy(formError = err) }
+    // Saran pengguna saat mengetik nama atau email (mulai 2 huruf)
+    fun searchUsers(query: String) {
+        searchJob?.cancel()
+        val q = query.trim()
+        _state.update { it.copy(formError = null) }
+        if (q.length < 2) {
+            _state.update { it.copy(suggestions = null) }
             return
         }
+        searchJob = viewModelScope.launch {
+            delay(300)
+            adminRepo.users(q, null).fold(
+                onSuccess = { list -> _state.update { it.copy(suggestions = list) } },
+                onFailure = { e -> _state.update { it.copy(formError = e.message) } }
+            )
+        }
+    }
+
+    // Langsung tersimpan ke server; ketukan kedua diabaikan selama proses berjalan
+    fun addMember(channelId: Int, email: String, onDone: () -> Unit) {
+        if (_state.value.adding) return
         viewModelScope.launch {
-            channelRepo.addMember(channelId, email.trim().lowercase()).fold(
+            _state.update { it.copy(adding = true, formError = null) }
+            channelRepo.addMember(channelId, email).fold(
                 onSuccess = { list ->
-                    _state.update { it.copy(members = list, formError = null, info = "Anggota ditambahkan") }
+                    searchJob?.cancel()
+                    _state.update {
+                        it.copy(members = list, adding = false, suggestions = null, info = "Anggota ditambahkan")
+                    }
                     onDone()
                 },
-                onFailure = { e -> _state.update { it.copy(formError = e.message) } }
+                onFailure = { e -> _state.update { it.copy(adding = false, formError = e.message) } }
             )
         }
     }
