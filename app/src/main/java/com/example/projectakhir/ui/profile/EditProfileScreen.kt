@@ -2,8 +2,9 @@
  * File    : EditProfileScreen.kt
  * Package : com.example.projectakhir.ui.profile
  * Fungsi  : Halaman Edit Profil (REQ-PROF-1).
- * Isi     : Foto profil (ketuk untuk memilih dari galeri), nama lengkap dan email (terkunci, dari email kampus),
- *           kolom nama panggilan (@), kolom bio dengan penghitung karakter,
+ * Isi     : Foto profil (ketuk untuk memilih dari galeri), nama lengkap dan
+ *           email (terkunci, dari email kampus), kolom nama panggilan, kolom
+ *           bio dengan penghitung karakter,
  *           pesan error, dan tombol Simpan.
  */
 package com.example.projectakhir.ui.profile
@@ -67,7 +68,7 @@ fun EditProfileScreen(
     // Isi kolom dengan data lama sekali saja
     LaunchedEffect(me) {
         if (!filled && me != null) {
-            nickname = me.nickname.orEmpty()
+            nickname = me.nickname.orEmpty().ifBlank { me.email.substringBefore("@").take(30) }
             bio = me.bio.orEmpty()
             filled = true
         }
@@ -143,12 +144,11 @@ fun EditProfileScreen(
                     vm.clearError()
                 },
                 label = { Text("Nama panggilan") },
-                prefix = { Text("@") },
                 singleLine = true,
                 isError = nickname.isNotEmpty() && nicknameError(nickname) != null,
                 supportingText = {
                     Text(nicknameError(nickname).takeIf { nickname.isNotEmpty() }
-                        ?: "Huruf kecil, angka, dan titik. Dipakai untuk @sebut di komentar.")
+                        ?: "Huruf kecil, angka, dan titik")
                 },
                 modifier = Modifier.fillMaxWidth()
             )

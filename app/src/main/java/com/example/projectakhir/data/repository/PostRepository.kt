@@ -9,6 +9,7 @@
  *                      uploadImage() / removeImage() (gambar lampiran)
  *           Komentar : comments() (lihat + cari), addComment(), updateComment(),
  *                      deleteComment()
+ *           Laporan  : reportPost(), reportComment()
  */
 package com.example.projectakhir.data.repository
 
@@ -64,6 +65,7 @@ class PostRepository(api: ApiService, store: TokenStore) : BaseRepository(api, s
     suspend fun updateComment(id: Int, content: String) =
         call("UpdateComment") { api.updateComment(it, id, CommentRequest(content)) }
 
+    suspend fun deleteComment(id: Int) = call("DeleteComment") { api.deleteComment(it, id) }
 
     // ----- Laporan ke admin -----
     suspend fun reportPost(id: Int, reason: String) =
@@ -71,6 +73,5 @@ class PostRepository(api: ApiService, store: TokenStore) : BaseRepository(api, s
 
     suspend fun reportComment(id: Int, reason: String) =
         call("ReportComment") { api.report(it, ReportRequest(reason, commentId = id)) }
-
 }
 // ===== AKHIR FILE =====

@@ -1,11 +1,12 @@
 /*
  * File    : ProfileScreen.kt
  * Package : com.example.projectakhir.ui.profile
- * Fungsi  : Tab Profil: data pengguna yang login dan post miliknya.
+ * Fungsi  : Halaman Profile: data pengguna yang login dan post miliknya.
  * Isi     : Titik tiga kanan atas -> Pengaturan (sesuai SRS), dan Panel
- *           Admin khusus peran ADMIN; sampul, foto, nama, lencana peran, @nickname, email,
- *           bio, jumlah post, tombol Edit Profil, dan daftar "Post Saya"
- *           (bisa diubah/dihapus).
+ *           Admin khusus peran ADMIN; sampul, foto, nama lengkap, lencana
+ *           peran, @ dari email kampus, nama panggilan, email, bio, jumlah
+ *           post, tombol Edit Profil, dan daftar "Post Saya" (bisa
+ *           diubah/dihapus).
  */
 package com.example.projectakhir.ui.profile
 
@@ -49,7 +50,7 @@ fun ProfileScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var toDelete by remember { mutableStateOf<PostUi?>(null) }
 
-    // Muat ulang data diri dan post milik sendiri setiap tab Profil dibuka
+    // Muat ulang data diri dan post milik sendiri setiap halaman Profile dibuka
     LaunchedEffect(Unit) {
         vm.loadMe()
         vm.loadFeed(mine = true)
@@ -117,9 +118,11 @@ fun ProfileScreen(
                     Spacer(Modifier.width(8.dp))
                     RoleBadge(roleLabel(me.role))
                 }
-                me.nickname?.let {
-                    Text("@$it", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                Text(
+                    "@${me.email.substringBefore("@")}" + me.nickname?.takeIf { it.isNotBlank() }?.let { " \u2022 $it" }.orEmpty(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
